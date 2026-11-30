@@ -1,3 +1,5 @@
+
+import { getLeaderboard } from "../xp/xpStorage";
 import { handleTrivia } from "../trivia/handleTrivia";
 import { awardXP, calculateLevel } from "../xp/xpManager";
 import { getXP } from "../xp/xpStorage";
@@ -5,79 +7,119 @@ import { getXP } from "../xp/xpStorage";
 const event = {
     name: "messageCreate",
 
-    async execute(message, client){
-        if (message.author.bot){
+    async execute(message, client) {
+        if (message.author.bot) {
             return;
         }
+
         if (await handleTrivia(message, client)) {
             return;
-}
-        
+        }
+
         const parts = message.content.trim().split(/\s+/);
 
-        if(parts[0] === "!testxp"){
-            if (!message.guild || !message.member){
+        // !leaderboard
+        if (parts[0] === "!leaderboard") {
+            if (!message.guild) {
+                await message.reply("This command can only be used in a server.");
+                return;
+            }
+
+            const leaderboard = getLeaderboard(message.guild.id, 10);
+
+            if (leaderboard.length === 0) {
+                await message.reply("The leaderboard is currently empty!");
+                return;
+            }
+
+            const lines = await Promise.all(
+                leaderboard.map(async (entry, index) => {
+                    const member = await message.guild.members
+                        .fetch(entry.userId)
+                        .catch(() => null);
+
+                    const username = member
+                        ? member.displayName
+                        : `Unknown User (${entry.userId})`;
+
+                    const level = calculateLevel(entry.xp);
+
+                    return `${index + 1}. **${username}** — Level ${level} (${entry.xp} XP)`;
+                })
+            );
+
+            await message.reply(
+                "**🏆 Server Leaderboard**\n\n" + lines.join("\n")
+            );
+
+            return;
+        }
+
+        if (parts[0] === "!testxp") {
+            if (!message.guild || !message.member) {
                 console.log("This command must be used in a serve!");
                 return;
             }
 
-            if(!message.member.permissions.has("Administrator")){
+            if (!message.member.permissions.has("Administrator")) {
                 console.log("You don't have permission to be use this command!");
                 return;
             }
+
             const user = message.mentions.users.first();
 
-            if(!user){
+            if (!user) {
                 console.log("No user was mentioned!");
                 return;
             }
 
             const amountText = parts[2];
-            if(parts.length !== 3 || !/^\d+$/.test(amountText)){
+
+            if (parts.length !== 3 || !/^\d+$/.test(amountText)) {
                 console.log("Invalid XP amount!");
                 return;
             }
 
             const amount = Number(amountText);
 
-            if(!Number.isSafeInteger(amount) || amount <= 0){
+            if (!Number.isSafeInteger(amount) || amount <= 0) {
                 console.log("Invalid XP amount!");
                 return;
             }
 
-            const member = await message.guild.members.fetch(user.id).catch(()=> null);
+            const member = await message.guild.members.fetch(user.id).catch(() => null);
 
-            if(!member) {
+            if (!member) {
                 await message.reply("That user is not a member of this server!");
                 return;
             }
 
-            try{
+            try {
                 const result = awardXP(message.guild.id, user.id, amount);
 
                 let response = `Added ${amount} XP to ${user}!\n`;
                 response += `Total XP: ${result.xp}\n`;
                 response += `Current Level: ${result.level}`;
 
-                if(result.leveledUp){
+                if (result.leveledUp) {
                     response += `\n🎉 ${user} leveled up!`;
                 }
 
                 await message.reply(response);
-            } catch(error){
+            } catch (error) {
                 console.error("Error awarding XP: ", error);
                 await message.reply("Something went wrong while awarding XP.");
             }
         }
 
-        if (parts[0] === "!level"){
-            if (!message.guild){
+        if (parts[0] === "!level") {
+            if (!message.guild) {
                 return;
             }
 
             const user = message.mentions.users.first();
 
-            if(parts.length !== 2 || !user){
+            if (parts.length !== 2 || !user) {
                 await message.reply("Usage : !level @user");
                 return;
             }
