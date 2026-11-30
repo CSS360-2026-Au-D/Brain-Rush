@@ -3,6 +3,8 @@ import {
     answerDailyQuestion
 } from "./dailyChallenge.js";
 
+import { saveInterest, topics } from "./interests.js";
+
 async function showQuestion(message, progress) {
     if (progress.complete) {
         await message.reply(
@@ -38,7 +40,7 @@ export async function handleTrivia(message, client) {
     const parts = message.content.trim().split(/\s+/);
     const command = parts[0].toLowerCase();
 
-    if (command !== "!daily" && command !== "!answer") {
+    if (!["!interest", "!daily", "!answer"].includes(command)) {
         return false;
     }
 
@@ -48,6 +50,17 @@ export async function handleTrivia(message, client) {
     }
 
     try {
+        const topic = parts[1]?.toLowerCase();
+        if (command === "!interest") {
+            if (parts.length !== 2 || !topics.includes(topic)) {
+                await message.reply("Choose an interest with `!interest sports` or `!interest science`.");
+                return true;
+            }
+            saveInterest(message.guild.id, message.author.id, topic);
+            await message.reply(`Saved ${topic} for your next new daily challenge in this server.`);
+            return true;
+        }
+
         if (command === "!daily") {
             if (
                 parts.length !== 2 ||
