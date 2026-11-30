@@ -126,13 +126,26 @@ describe("Daily sports challenges", function () {
 
         assert.equal(getXP("another-server", "correct-user"), 0);
     });
-        it("lets a player start a challenge, answer, and check their XP", async function () {
+        
+    
+    it("lets a player answer a private challenge without replying to a message", async function () {
         const event = require("../src/events/messageCreate.js").default;
-        const player = { id: "12345", bot: false };
-        const client = { user: { id: "99999" } };
-        const replies = [];
 
-        // Capture what the bot would send to Discord.
+        const client = { user: { id: "99999" } };
+        const publicReplies = [];
+        const dmReplies = [];
+        const dmMessages = [];
+
+        const player = {
+            id: "12345",
+            bot: false,
+            send: async (response) => ({
+                author: client.user,
+                channelId: "dm-12345",
+                embeds: response.embeds
+            })
+        };
+
         const message = {
             content: "!daily sports",
             author: player,
@@ -140,39 +153,70 @@ describe("Daily sports challenges", function () {
                 id: "smoke-server",
                 members: { fetch: async () => player }
             },
-            reply: async (response) => { replies.push(response); }
+            reply: async (response) => {
+                publicReplies.push(response);
+            }
         };
 
+        // Start the challenge in the server.
         await event.execute(message, client);
 
-        const prompt = replies[0].embeds[0];
-        assert.equal(prompt.title, "Sports: Question 1/5");
-        const footer = /^brainrush:12345:(sports-\d+)$/.exec(prompt.footer.text);
-        assert.ok(footer, "The question should belong to this player");
+        assert.equal(
+            publicReplies[0].content,
+            "Check your DM for your daily challenge!"
+        );
 
-        // Answer the actual question the bot picked.
-        const answerNumber = correctOption(footer[1]) + 1;
+        // Get the current question from the existing challenge system.
+        const firstProgress = startDailyChallenge(
+            "smoke-server",
+            player.id
+        );
+
+        assert.equal(firstProgress.answered, 0);
+
+        // Answer directly in DM without using message references.
+        const answerNumber =
+            correctOption(firstProgress.question.id) + 1;
+
         await event.execute({
-            ...message,
             content: `!answer ${answerNumber}`,
-            reference: { messageId: "first-question" },
-            fetchReference: async () => ({
-                author: client.user,
-                embeds: [prompt]
-            })
+            author: player,
+            channelId: "dm-12345",
+            channel: {
+                send: async (response) => {
+                    dmMessages.push(response);
+                }
+            },
+            reply: async (response) => {
+                dmReplies.push(response);
+            }
         }, client);
 
-        assert.equal(replies[1].content, "Correct! +10 XP.");
-        assert.equal(replies[2].embeds[0].title, "Sports: Question 2/5");
+        // The bot should send a NEW message with question 2.
+        assert.equal(dmMessages.length, 1);
+        assert.equal(
+            dmMessages[0].embeds[0].title,
+            "🏆 Sports: Question 2/5"
+        );
 
+        assert.match(
+            dmMessages[0].embeds[0].description,
+            /Correct! \+10 XP/
+        );
+
+        assert.equal(dmReplies.length, 0);
+        assert.equal(getXP("smoke-server", player.id), 10);
+
+        // Check the player's XP using the existing level command.
         await event.execute({
             ...message,
             content: "!level <@12345>",
             mentions: { users: { first: () => player } }
         }, client);
 
-        assert.match(replies[3], /Total XP: 10\b/);
+        assert.match(publicReplies[1], /Total XP: 10\b/);
 
+        // Existing leaderboard interaction should still work.
         const leaderboardEvent = require("../src/events/interactionCreate.js").default;
         let leaderboardReply;
 
@@ -188,7 +232,9 @@ describe("Daily sports challenges", function () {
                     }
                 }
             },
-            reply: async (response) => { leaderboardReply = response; }
+            reply: async (response) => {
+                leaderboardReply = response;
+            }
         });
 
         assert.match(leaderboardReply, /Server Leaderboard/);

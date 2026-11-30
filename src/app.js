@@ -1,16 +1,29 @@
+
 import { Client, GatewayIntentBits, Partials, Collection } from "discord.js";
 import { loadEvents } from "./helpers";
 import path from "path";
 
 const TOKEN = process.env.TOKEN;
 
-const { Guilds, GuildMembers, GuildMessages, MessageContent } =
-  GatewayIntentBits;
-const { User, Message, GuildMember, ThreadMember } = Partials;
+const {
+  Guilds,
+  GuildMembers,
+  GuildMessages,
+  MessageContent,
+  DirectMessages
+} = GatewayIntentBits;
+
+const { User, Message, GuildMember, ThreadMember, Channel } = Partials;
 
 const client = new Client({
-  intents: [Guilds, GuildMembers, GuildMessages, MessageContent],
-  partials: [User, Message, GuildMember, ThreadMember],
+  intents: [
+    Guilds,
+    GuildMembers,
+    GuildMessages,
+    MessageContent,
+    DirectMessages
+  ],
+  partials: [User, Message, GuildMember, ThreadMember, Channel],
 });
 
 client.events = new Collection();
