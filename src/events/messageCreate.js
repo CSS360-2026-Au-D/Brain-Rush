@@ -6,6 +6,7 @@ import { getLeaderboard } from "../xp/xpStorage";
 import { handleTrivia } from "../trivia/handleTrivia";
 import { awardXP, calculateLevel } from "../xp/xpManager";
 import { getXP } from "../xp/xpStorage";
+import { awardActivityXP } from "../xp/activityXP";
 
 const event = {
     name: "messageCreate",
@@ -20,6 +21,28 @@ const event = {
         }
 
         const parts = message.content.trim().split(/\s+/);
+
+
+    // Award XP for regular server messages
+    if (message.guild &&
+        message.content.trim().length > 0 &&
+        !parts[0].startsWith("!")) {
+
+        const result = awardActivityXP(
+            message.guild.id,
+            message.author.id
+        );
+
+        if (result && result.leveledUp) {
+            await message.reply(
+                `🎉 Congratulations ${message.author}! ` +
+                `You reached Level ${result.level}!`
+            );
+        }
+
+        return;
+    }
+
 
         // !help
         if (parts[0].toLowerCase() === "!help") {
