@@ -1,7 +1,10 @@
 import {
     startDailyChallenge,
+    dailyStatus,
     answerDailyQuestion
 } from "./dailyChallenge.js";
+
+import { saveInterest, topics } from "./interests.js";
 
 async function showQuestion(message, progress) {
     if (progress.complete) {
@@ -13,6 +16,7 @@ async function showQuestion(message, progress) {
     }
 
     const question = progress.question;
+    const title = question.topic[0].toUpperCase() + question.topic.slice(1);
 
     const choices = question.options
         .map((option, index) => `${index + 1}. ${option}`)
@@ -20,7 +24,7 @@ async function showQuestion(message, progress) {
 
     await message.reply({
         embeds: [{
-            title: `Sports: Question ${progress.answered + 1}/${progress.total}`,
+            title: `${title}: Question ${progress.answered + 1}/${progress.total}`,
             description:
                 `${question.question}\n\n${choices}\n\n` +
                 "**Reply to this message** with `!answer 1`, " +
@@ -38,7 +42,7 @@ export async function handleTrivia(message, client) {
     const parts = message.content.trim().split(/\s+/);
     const command = parts[0].toLowerCase();
 
-    if (command !== "!daily" && command !== "!answer") {
+    if (!["!interest", "!daily", "!answer"].includes(command)) {
         return false;
     }
 
@@ -48,18 +52,34 @@ export async function handleTrivia(message, client) {
     }
 
     try {
+        const topic = parts[1]?.toLowerCase();
+        if (command === "!interest") {
+            if (parts.length !== 2 || !topics.includes(topic)) {
+                await message.reply("Choose an interest with `!interest sports` or `!interest science`.");
+                return true;
+            }
+            saveInterest(message.guild.id, message.author.id, topic);
+            await message.reply(`Saved ${topic} for your next new daily challenge in this server.`);
+            return true;
+        }
+
         if (command === "!daily") {
-            if (
-                parts.length !== 2 ||
-                parts[1].toLowerCase() !== "sports"
-            ) {
-                await message.reply("Usage: !daily sports");
+            if (topic === "status" && parts.length === 2) {
+                const status = dailyStatus(message.guild.id, message.author.id);
+                await message.reply(status
+                    ? `Today's ${status.topic} challenge: ${status.answered}/${status.total} answered.`
+                    : "No challenge started today. Use `!daily` to begin.");
+                return true;
+            }
+            if (parts.length > 2 || (topic && !topics.includes(topic))) {
+                await message.reply("Use `!daily`, `!daily sports`, or `!daily science`.");
                 return true;
             }
 
             const progress = startDailyChallenge(
                 message.guild.id,
-                message.author.id
+                message.author.id,
+                topic
             );
 
             await showQuestion(message, progress);
@@ -88,7 +108,7 @@ export async function handleTrivia(message, client) {
         }
 
         const footer = prompt.embeds[0]?.footer?.text || "";
-        const match = /^brainrush:(\d+):(sports-\d+)$/.exec(footer);
+        const match = /^brainrush:(\d+):([a-z]+-\d+)$/.exec(footer);
 
         if (!match || match[1] !== message.author.id) {
             await message.reply("Reply to your own Brain Rush question.");
@@ -114,7 +134,7 @@ export async function handleTrivia(message, client) {
         await showQuestion(message, result.progress);
     } catch (error) {
         const expectedMessages = [
-            "Start today's challenge with !daily sports.",
+            "Start today's challenge with !daily.",
             "You finished today's five questions!",
             "That question is no longer active."
         ];
@@ -124,7 +144,7 @@ export async function handleTrivia(message, client) {
         } else {
             console.error("Trivia command failed:", error);
             await message.reply(
-                "Something went wrong. Use !daily sports to resume your challenge."
+                "Something went wrong. Please try your command again."
             );
         }
     }
