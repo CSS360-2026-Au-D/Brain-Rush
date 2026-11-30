@@ -11,12 +11,14 @@ curated multiple-choice questions.
 
 ### Commands
 
+- `!help` displays available commands and help information.
+- `!howtoplay` explains how to play Brain-Rush and how to earn XP through trivia challenges.
 - `!interest science` or `!interest sports` saves your preference for this server.
 - `!daily` starts today's five-question challenge in your saved topic. Sports is the default.
 - `!daily sports` or `!daily science` chooses a topic for a new challenge.
 - `!daily status` shows the active topic and number answered without consuming an attempt.
 - Once started, today's challenge always resumes in its original topic.
-- Reply directly to your question with `!answer 1` through `!answer 4`.
+- Check your Discord DM and type `!answer 1` through `!answer 4` directly. No message reply is required.
 - `!level @user` — view a user's XP and level.
 
 Correct answers earn 10 XP. Incorrect answers earn no XP and do not
@@ -74,7 +76,7 @@ Brain-Rush includes a leaderboard that ranks server members based on their total
 
 ### Command
 
-/leaderboard — Display the top 10 users in the server, ranked by XP.
+`!leaderboard` — Display the top 10 users in the server, ranked by XP.
 
 The leaderboard displays each user's name, current level, and total XP.
 

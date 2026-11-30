@@ -126,45 +126,85 @@ describe("Daily sports challenges", function () {
 
         assert.equal(getXP("another-server", "correct-user"), 0);
     });
-    it("selects science, grades the reply and reports progress without consuming attempts", async function () {
+    it("supports science interests and daily challenge status", async function () {
         const event = require("../src/events/messageCreate.js").default;
         const client = { user: { id: "99999" } };
         const replies = [];
-        const message = {
-            author: { id: "5566" }, guild: { id: "science-server" },
-            reply: async response => replies.push(response)
+        const dmMessages = [];
+
+        const player = {
+            id: "science-user",
+            bot: false,
+            send: async response => {
+                dmMessages.push(response);
+            }
         };
-        async function send(content, extra = {}) {
-            await event.execute({ ...message, content, ...extra }, client);
+
+        async function sendServer(content) {
+            await event.execute({
+                content,
+                author: player,
+                guild: { id: "science-server" },
+                reply: async response => replies.push(response)
+            }, client);
+
             return replies.pop();
         }
 
-        assert.match(await send("!interest science"), /Saved science/);
-        assert.match(await send("!interest music"), /interest sports.*interest science/);
-        assert.match(await send("!daily status"), /No challenge started/);
-        const prompt = (await send("!daily")).embeds[0];
-        const id = prompt.footer.text.split(":")[2];
-        assert.match(prompt.title, /Science: Question 1\/5/);
-        assert.match(id, /^science-/);
-        assert.match(await send("!daily status"), /science.*0\/5/);
-        await send("!interest sports");
-        assert.equal((await send("!daily")).embeds[0].footer.text, prompt.footer.text);
-        await send(`!answer ${correctOption(id) + 1}`, {
-            reference: { messageId: "first" },
-            fetchReference: async () => ({ author: client.user, embeds: [prompt] })
-        });
-        assert.equal(replies.pop().content, "Correct! +10 XP.");
-        assert.match(await send("!daily status"), /science.*1\/5/);
-        assert.match(await send("!daily status"), /science.*1\/5/);
+        assert.match(
+            await sendServer("!interest science"),
+            /Saved science/
+        );
+
+        assert.match(
+            await sendServer("!interest music"),
+            /interest sports.*interest science/
+        );
+
+        assert.match(
+            await sendServer("!daily status"),
+            /No challenge started/
+        );
+
+        await sendServer("!daily");
+
+        const firstPrompt = dmMessages[0].embeds[0];
+
+        assert.match(firstPrompt.title, /Science: Question 1\/5/);
+
+        assert.match(
+            await sendServer("!daily status"),
+            /science.*0\/5/
+        );
+
+        // Changing interest should not replace an existing challenge.
+        await sendServer("!interest sports");
+        await sendServer("!daily");
+
+        const resumedPrompt = dmMessages[1].embeds[0];
+
+        assert.equal(resumedPrompt.title, firstPrompt.title);
+        assert.match(resumedPrompt.title, /Science/);
     });
 
-    it("lets a player start a challenge, answer, and check their XP", async function () {
+    it("lets a player answer a private challenge without replying to a message", async function () {
         const event = require("../src/events/messageCreate.js").default;
-        const player = { id: "12345", bot: false };
-        const client = { user: { id: "99999" } };
-        const replies = [];
 
-        // Capture what the bot would send to Discord.
+        const client = { user: { id: "99999" } };
+        const publicReplies = [];
+        const dmReplies = [];
+        const dmMessages = [];
+
+        const player = {
+            id: "12345",
+            bot: false,
+            send: async response => ({
+                author: client.user,
+                channelId: "dm-12345",
+                embeds: response.embeds
+            })
+        };
+
         const message = {
             content: "!daily sports",
             author: player,
@@ -172,40 +212,70 @@ describe("Daily sports challenges", function () {
                 id: "smoke-server",
                 members: { fetch: async () => player }
             },
-            reply: async (response) => { replies.push(response); }
+            reply: async response => {
+                publicReplies.push(response);
+            }
         };
 
         await event.execute(message, client);
 
-        const prompt = replies[0].embeds[0];
-        assert.equal(prompt.title, "Sports: Question 1/5");
-        const footer = /^brainrush:12345:(sports-\d+)$/.exec(prompt.footer.text);
-        assert.ok(footer, "The question should belong to this player");
+        assert.equal(
+            publicReplies[0].content,
+            "Check your DM for your daily challenge!"
+        );
 
-        // Answer the actual question the bot picked.
-        const answerNumber = correctOption(footer[1]) + 1;
+        const firstProgress = startDailyChallenge(
+            "smoke-server",
+            player.id
+        );
+
+        assert.equal(firstProgress.answered, 0);
+
+        const answerNumber =
+            correctOption(firstProgress.question.id) + 1;
+
         await event.execute({
-            ...message,
             content: `!answer ${answerNumber}`,
-            reference: { messageId: "first-question" },
-            fetchReference: async () => ({
-                author: client.user,
-                embeds: [prompt]
-            })
+            author: player,
+            channelId: "dm-12345",
+            channel: {
+                send: async response => {
+                    dmMessages.push(response);
+                }
+            },
+            reply: async response => {
+                dmReplies.push(response);
+            }
         }, client);
 
-        assert.equal(replies[1].content, "Correct! +10 XP.");
-        assert.equal(replies[2].embeds[0].title, "Sports: Question 2/5");
+        assert.equal(dmMessages.length, 1);
 
+        assert.equal(
+            dmMessages[0].embeds[0].title,
+            "🏆 Sports: Question 2/5"
+        );
+
+        assert.match(
+            dmMessages[0].embeds[0].description,
+            /Correct! \+10 XP/
+        );
+
+        assert.equal(dmReplies.length, 0);
+        assert.equal(getXP("smoke-server", player.id), 10);
+
+        // Check XP using the existing level command.
         await event.execute({
             ...message,
             content: "!level <@12345>",
             mentions: { users: { first: () => player } }
         }, client);
 
-        assert.match(replies[3], /Total XP: 10\b/);
+        assert.match(publicReplies[1], /Total XP: 10\b/);
 
-        const leaderboardEvent = require("../src/events/interactionCreate.js").default;
+        // Check that the leaderboard still works.
+        const leaderboardEvent =
+            require("../src/events/interactionCreate.js").default;
+
         let leaderboardReply;
 
         await leaderboardEvent.execute({
@@ -214,13 +284,15 @@ describe("Daily sports challenges", function () {
             guildId: message.guild.id,
             guild: {
                 members: {
-                    fetch: async (id) => {
+                    fetch: async id => {
                         assert.equal(id, player.id);
                         return { displayName: "Smoke Player" };
                     }
                 }
             },
-            reply: async (response) => { leaderboardReply = response; }
+            reply: async response => {
+                leaderboardReply = response;
+            }
         });
 
         assert.match(leaderboardReply, /Server Leaderboard/);
@@ -228,3 +300,4 @@ describe("Daily sports challenges", function () {
         assert.ok(leaderboardReply.includes("(10 XP)"));
     });
 });
+
