@@ -4,15 +4,18 @@
 
 BrainRush is a Discord leveling bot that rewards community engagement, daily question answering, and participation with XP, levels, and server-based rewards.
 
-BrainRush is currently under active development...
-## Sports Daily Challenge
+## Version 2.0 daily challenges
 
-Brain Rush includes 15 predefined sports trivia questions across easy,
-medium, and hard difficulty. No AI API key is required.
+Choose from 15 sports questions or 10 science questions. Both topics use
+curated multiple-choice questions.
 
 ### Commands
 
-- `!daily sports` — start or resume today's five-question challenge.
+- `!interest science` or `!interest sports` saves your preference for this server.
+- `!daily` starts today's five-question challenge in your saved topic. Sports is the default.
+- `!daily sports` or `!daily science` chooses a topic for a new challenge.
+- `!daily status` shows the active topic and number answered without consuming an attempt.
+- Once started, today's challenge always resumes in its original topic.
 - Reply directly to your question with `!answer 1` through `!answer 4`.
 - `!level @user` — view a user's XP and level.
 
@@ -23,7 +26,7 @@ Daily challenges reset at midnight UTC. Progress and XP are stored in
 `data/xp.sqlite` and survive bot restarts when that database is preserved.
 Deployment must retain the data folder across restarts and updates.
 
-Questions do not repeat until the available sports question bank is
+Questions do not repeat until the selected topic's question bank is
 exhausted. Previously answered question messages cannot award XP again.
 
 ## XP and Leveling
