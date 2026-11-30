@@ -165,6 +165,29 @@ const event = {
                 `XP until next level: ${xpNeeded}`
             );
         }
+        
+        // Unknown command handler
+        const knownCommands = [
+            "!daily",
+            "!answer",
+            "!help",
+            "!howtoplay",
+            "!leaderboard",
+            "!testxp",
+            "!level"
+        ];
+
+        if (
+            parts[0].startsWith("!") &&
+            !knownCommands.includes(parts[0].toLowerCase())
+        ) {
+            await message.reply({
+                content:
+                    "⚠️ Unknown command! Your command may be incorrect.\n" +
+                    "Need help? Type `!help` or `!howtoplay` to see available commands and game instructions.",
+                allowedMentions: { repliedUser: false }
+            });
+        }
     },
 };
 
