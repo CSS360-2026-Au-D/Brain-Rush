@@ -2,6 +2,7 @@ import { db } from "../xp/xpStorage";
 import { awardXP } from "../xp/xpManager";
 import { createChallenge, checkAnswer } from "./challenge.js";
 import { questionBank } from "./questionBank.js";
+import { getInterest } from "./interests.js";
 
 const XP_PER_CORRECT = 10;
 
@@ -26,6 +27,14 @@ function readState(serverId, userId) {
         SELECT * FROM daily_challenges
         WHERE server_id = ? AND user_id = ?
     `).get(serverId, userId);
+}
+
+export function dailyStatus(serverId, userId) {
+    const state = readState(serverId, userId);
+    if (!state || state.day !== todayUTC()) return null;
+    const ids = JSON.parse(state.question_ids);
+    const topic = questionBank.find(question => question.id === ids[0]).topic;
+    return { topic, answered: state.answered, total: ids.length };
 }
 
 function displayProgress(state) {
@@ -57,7 +66,7 @@ function displayProgress(state) {
     };
 }
 
-const startTransaction = db.transaction((serverId, userId) => {
+const startTransaction = db.transaction((serverId, userId, requestedTopic) => {
     const day = todayUTC();
     let state = readState(serverId, userId);
 
@@ -66,21 +75,23 @@ const startTransaction = db.transaction((serverId, userId) => {
         return displayProgress(state);
     }
 
+    const topic = requestedTopic ?? getInterest(serverId, userId);
     let history = state ? JSON.parse(state.history) : [];
 
     const remaining = questionBank.filter(
         question =>
-            question.topic === "sports" &&
+            question.topic === topic &&
             !history.includes(question.id)
     );
 
     // Reuse the bank only after fewer than five unseen questions remain.
     if (remaining.length < 5) {
-        history = [];
+        const topicIds = new Set(questionBank.filter(q => q.topic === topic).map(q => q.id));
+        history = history.filter(id => !topicIds.has(id));
     }
 
     const questions = createChallenge({
-        interests: ["sports"],
+        interests: [topic],
         count: 5,
         excludedIds: history
     });
@@ -108,8 +119,8 @@ const startTransaction = db.transaction((serverId, userId) => {
     return displayProgress(readState(serverId, userId));
 });
 
-export function startDailyChallenge(serverId, userId) {
-    return startTransaction.immediate(serverId, userId);
+export function startDailyChallenge(serverId, userId, requestedTopic) {
+    return startTransaction.immediate(serverId, userId, requestedTopic);
 }
 
 const answerTransaction = db.transaction(
@@ -117,7 +128,7 @@ const answerTransaction = db.transaction(
         const state = readState(serverId, userId);
 
         if (!state || state.day !== todayUTC()) {
-            throw new Error("Start today's challenge with !daily sports.");
+            throw new Error("Start today's challenge with !daily.");
         }
 
         const ids = JSON.parse(state.question_ids);

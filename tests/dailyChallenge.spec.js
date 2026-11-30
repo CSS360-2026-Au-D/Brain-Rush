@@ -126,8 +126,67 @@ describe("Daily sports challenges", function () {
 
         assert.equal(getXP("another-server", "correct-user"), 0);
     });
-        
-    
+    it("supports science interests and daily challenge status", async function () {
+        const event = require("../src/events/messageCreate.js").default;
+        const client = { user: { id: "99999" } };
+        const replies = [];
+        const dmMessages = [];
+
+        const player = {
+            id: "science-user",
+            bot: false,
+            send: async response => {
+                dmMessages.push(response);
+            }
+        };
+
+        async function sendServer(content) {
+            await event.execute({
+                content,
+                author: player,
+                guild: { id: "science-server" },
+                reply: async response => replies.push(response)
+            }, client);
+
+            return replies.pop();
+        }
+
+        assert.match(
+            await sendServer("!interest science"),
+            /Saved science/
+        );
+
+        assert.match(
+            await sendServer("!interest music"),
+            /interest sports.*interest science/
+        );
+
+        assert.match(
+            await sendServer("!daily status"),
+            /No challenge started/
+        );
+
+        await sendServer("!daily");
+
+        const firstPrompt = dmMessages[0].embeds[0];
+
+        assert.match(firstPrompt.title, /Science: Question 1\/5/);
+
+        assert.match(
+            await sendServer("!daily status"),
+            /science.*0\/5/
+        );
+
+        // Changing interest should not replace an existing challenge.
+        await sendServer("!interest sports");
+        await sendServer("!daily");
+
+        const resumedPrompt = dmMessages[1].embeds[0];
+
+        assert.equal(resumedPrompt.title, firstPrompt.title);
+        assert.match(resumedPrompt.title, /Science/);
+    });
+
     it("lets a player answer a private challenge without replying to a message", async function () {
         const event = require("../src/events/messageCreate.js").default;
 
@@ -139,7 +198,7 @@ describe("Daily sports challenges", function () {
         const player = {
             id: "12345",
             bot: false,
-            send: async (response) => ({
+            send: async response => ({
                 author: client.user,
                 channelId: "dm-12345",
                 embeds: response.embeds
@@ -153,12 +212,11 @@ describe("Daily sports challenges", function () {
                 id: "smoke-server",
                 members: { fetch: async () => player }
             },
-            reply: async (response) => {
+            reply: async response => {
                 publicReplies.push(response);
             }
         };
 
-        // Start the challenge in the server.
         await event.execute(message, client);
 
         assert.equal(
@@ -166,7 +224,6 @@ describe("Daily sports challenges", function () {
             "Check your DM for your daily challenge!"
         );
 
-        // Get the current question from the existing challenge system.
         const firstProgress = startDailyChallenge(
             "smoke-server",
             player.id
@@ -174,7 +231,6 @@ describe("Daily sports challenges", function () {
 
         assert.equal(firstProgress.answered, 0);
 
-        // Answer directly in DM without using message references.
         const answerNumber =
             correctOption(firstProgress.question.id) + 1;
 
@@ -183,17 +239,17 @@ describe("Daily sports challenges", function () {
             author: player,
             channelId: "dm-12345",
             channel: {
-                send: async (response) => {
+                send: async response => {
                     dmMessages.push(response);
                 }
             },
-            reply: async (response) => {
+            reply: async response => {
                 dmReplies.push(response);
             }
         }, client);
 
-        // The bot should send a NEW message with question 2.
         assert.equal(dmMessages.length, 1);
+
         assert.equal(
             dmMessages[0].embeds[0].title,
             "🏆 Sports: Question 2/5"
@@ -207,7 +263,7 @@ describe("Daily sports challenges", function () {
         assert.equal(dmReplies.length, 0);
         assert.equal(getXP("smoke-server", player.id), 10);
 
-        // Check the player's XP using the existing level command.
+        // Check XP using the existing level command.
         await event.execute({
             ...message,
             content: "!level <@12345>",
@@ -216,8 +272,10 @@ describe("Daily sports challenges", function () {
 
         assert.match(publicReplies[1], /Total XP: 10\b/);
 
-        // Existing leaderboard interaction should still work.
-        const leaderboardEvent = require("../src/events/interactionCreate.js").default;
+        // Check that the leaderboard still works.
+        const leaderboardEvent =
+            require("../src/events/interactionCreate.js").default;
+
         let leaderboardReply;
 
         await leaderboardEvent.execute({
@@ -226,13 +284,13 @@ describe("Daily sports challenges", function () {
             guildId: message.guild.id,
             guild: {
                 members: {
-                    fetch: async (id) => {
+                    fetch: async id => {
                         assert.equal(id, player.id);
                         return { displayName: "Smoke Player" };
                     }
                 }
             },
-            reply: async (response) => {
+            reply: async response => {
                 leaderboardReply = response;
             }
         });
@@ -242,3 +300,4 @@ describe("Daily sports challenges", function () {
         assert.ok(leaderboardReply.includes("(10 XP)"));
     });
 });
+

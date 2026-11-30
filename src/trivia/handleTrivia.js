@@ -1,16 +1,19 @@
 
 import {
     startDailyChallenge,
+    dailyStatus,
     answerDailyQuestion
 } from "./dailyChallenge.js";
 
-// Store each user's active challenge while the bot is running.
+import { saveInterest, topics } from "./interests.js";
+
+// Store each user's active DM quiz session.
 const activeSessions = new Map();
 
 function buildQuestionEmbed(progress, feedback = "") {
     if (progress.complete) {
         return {
-            title: "🏆 Daily Sports Challenge Complete!",
+            title: "🏆 Daily Challenge Complete!",
             description:
                 `${feedback ? `${feedback}\n\n` : ""}` +
                 `You finished today's ${progress.total} questions!\n\n` +
@@ -20,13 +23,16 @@ function buildQuestionEmbed(progress, feedback = "") {
     }
 
     const question = progress.question;
+    const title =
+        question.topic.charAt(0).toUpperCase() +
+        question.topic.slice(1);
 
     const choices = question.options
         .map((option, index) => `${index + 1}. ${option}`)
         .join("\n");
 
     return {
-        title: `🏆 Sports: Question ${progress.answered + 1}/${progress.total}`,
+        title: `🏆 ${title}: Question ${progress.answered + 1}/${progress.total}`,
         description:
             `${feedback ? `${feedback}\n\n` : ""}` +
             `${question.question}\n\n${choices}\n\n` +
@@ -40,34 +46,89 @@ export async function handleTrivia(message, client) {
     const parts = message.content.trim().split(/\s+/);
     const command = parts[0].toLowerCase();
 
-    if (command !== "!daily" && command !== "!answer") {
+    if (!["!interest", "!daily", "!answer"].includes(command)) {
         return false;
     }
 
     try {
-        // Start or resume a daily challenge in a server.
-        if (command === "!daily") {
+        // Save the user's preferred trivia topic.
+        if (command === "!interest") {
             if (!message.guild) {
                 await message.reply(
-                    "Please use `!daily sports` in a server channel to start your challenge."
+                    "Please set your interest in a server channel."
                 );
                 return true;
             }
 
+            const topic = parts[1]?.toLowerCase();
+
+            if (parts.length !== 2 || !topics.includes(topic)) {
+                await message.reply(
+                    "Choose an interest with `!interest sports` or `!interest science`."
+                );
+                return true;
+            }
+
+            saveInterest(
+                message.guild.id,
+                message.author.id,
+                topic
+            );
+
+            await message.reply(
+                `Saved ${topic} for your next new daily challenge in this server.`
+            );
+
+            return true;
+        }
+
+        // Start or check a daily challenge in a server.
+        if (command === "!daily") {
+            if (!message.guild) {
+                await message.reply(
+                    "Please use `!daily` in a server channel to start your challenge."
+                );
+                return true;
+            }
+
+            const topic = parts[1]?.toLowerCase();
+
+            // Show today's challenge progress.
+            if (topic === "status" && parts.length === 2) {
+                const status = dailyStatus(
+                    message.guild.id,
+                    message.author.id
+                );
+
+                await message.reply(
+                    status
+                        ? `Today's ${status.topic} challenge: ${status.answered}/${status.total} answered.`
+                        : "No challenge started today. Use `!daily` to begin."
+                );
+
+                return true;
+            }
+
             if (
-                parts.length !== 2 ||
-                parts[1].toLowerCase() !== "sports"
+                parts.length > 2 ||
+                (topic && !topics.includes(topic))
             ) {
-                await message.reply("Usage: !daily sports");
+                await message.reply(
+                    "Use `!daily`, `!daily sports`, or `!daily science`."
+                );
                 return true;
             }
 
             const serverId = message.guild.id;
             const userId = message.author.id;
 
-            const progress = startDailyChallenge(serverId, userId);
+            const progress = startDailyChallenge(
+                serverId,
+                userId,
+                topic
+            );
 
-            // Send the first question to the user's DM.
+            // Send the question directly to the user's DM.
             try {
                 await message.author.send({
                     embeds: [buildQuestionEmbed(progress)]
@@ -83,7 +144,7 @@ export async function handleTrivia(message, client) {
                 throw error;
             }
 
-            // Remember this user's active challenge.
+            // Remember the user's active question.
             if (progress.complete) {
                 activeSessions.delete(userId);
             } else {
@@ -97,7 +158,10 @@ export async function handleTrivia(message, client) {
                 content: "Check your DM for your daily challenge!",
                 allowedMentions: { repliedUser: false }
             }).catch(error => {
-                console.error("Could not send public challenge notice:", error);
+                console.error(
+                    "Could not send public challenge notice:",
+                    error
+                );
             });
 
             return true;
@@ -106,12 +170,15 @@ export async function handleTrivia(message, client) {
         // Answers must be submitted in DM.
         if (message.guild) {
             await message.reply(
-                "Please answer your daily challenge in DM. Use `!daily sports` to start."
+                "Please answer your daily challenge in DM. Use `!daily` in a server to start."
             );
             return true;
         }
 
-        if (parts.length !== 2 || !/^[1-4]$/.test(parts[1])) {
+        if (
+            parts.length !== 2 ||
+            !/^[1-4]$/.test(parts[1])
+        ) {
             await message.reply(
                 "Please type `!answer` followed by 1, 2, 3, or 4."
             );
@@ -123,7 +190,7 @@ export async function handleTrivia(message, client) {
 
         if (!session) {
             await message.reply(
-                "No active quiz session found. Please use `!daily sports` in a server to start or resume your challenge."
+                "No active quiz session found. Please use `!daily` in a server to start or resume your challenge."
             );
             return true;
         }
@@ -140,14 +207,14 @@ export async function handleTrivia(message, client) {
             ? `✅ Correct! +${result.xpAwarded} XP.`
             : `❌ Incorrect. The correct answer was: ${result.correctAnswer}.`;
 
-        // Send a NEW DM message with feedback and the next question.
+        // Send a new DM message with feedback and the next question.
         await message.channel.send({
             embeds: [
                 buildQuestionEmbed(result.progress, feedback)
             ]
         });
 
-        // Update or end the user's active session.
+        // Update or end the active session.
         if (result.progress.complete) {
             activeSessions.delete(message.author.id);
         } else {
@@ -159,7 +226,7 @@ export async function handleTrivia(message, client) {
 
     } catch (error) {
         const expectedMessages = [
-            "Start today's challenge with !daily sports.",
+            "Start today's challenge with !daily.",
             "You finished today's five questions!",
             "That question is no longer active."
         ];
@@ -170,7 +237,7 @@ export async function handleTrivia(message, client) {
             console.error("Trivia command failed:", error);
 
             await message.reply(
-                "Something went wrong. Use `!daily sports` in a server to resume your challenge."
+                "Something went wrong. Please try your command again."
             );
         }
     }
