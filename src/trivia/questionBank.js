@@ -123,6 +123,86 @@ export const questionBank = [
         question: "In a standard snooker frame, how many red balls are on the table at the start?",
         options: ["10", "12", "15", "16"],
         correctOptionIndex: 2
+    },
+    {
+        id: "science-01",
+        topic: "science",
+        difficulty: "easy",
+        question: "Which planet is closest to the Sun?",
+        options: ["Earth", "Mercury", "Venus", "Mars"],
+        correctOptionIndex: 1
+    },
+    {
+        id: "science-02",
+        topic: "science",
+        difficulty: "easy",
+        question: "Which particle carries a negative electric charge?",
+        options: ["Proton", "Photon", "Electron", "Neutron"],
+        correctOptionIndex: 2
+    },
+    {
+        id: "science-03",
+        topic: "science",
+        difficulty: "easy",
+        question: "What is the chemical symbol for gold?",
+        options: ["Ag", "Fe", "Cu", "Au"],
+        correctOptionIndex: 3
+    },
+    {
+        id: "science-04",
+        topic: "science",
+        difficulty: "easy",
+        question: "Which organ pumps blood around the human body?",
+        options: ["Heart", "Liver", "Kidney", "Lung"],
+        correctOptionIndex: 0
+    },
+    {
+        id: "science-05",
+        topic: "science",
+        difficulty: "easy",
+        question: "Which gas makes up most of Earth's atmosphere?",
+        options: ["Oxygen", "Nitrogen", "Hydrogen", "Helium"],
+        correctOptionIndex: 1
+    },
+    {
+        id: "science-06",
+        topic: "science",
+        difficulty: "medium",
+        question: "What force keeps the Moon in orbit around Earth?",
+        options: ["Friction", "Magnetism", "Gravity", "Buoyancy"],
+        correctOptionIndex: 2
+    },
+    {
+        id: "science-07",
+        topic: "science",
+        difficulty: "medium",
+        question: "What term describes a liquid turning into a solid?",
+        options: ["Melting", "Condensation", "Evaporation", "Freezing"],
+        correctOptionIndex: 3
+    },
+    {
+        id: "science-08",
+        topic: "science",
+        difficulty: "medium",
+        question: "Which instrument measures atmospheric pressure?",
+        options: ["Barometer", "Thermometer", "Ammeter", "Anemometer"],
+        correctOptionIndex: 0
+    },
+    {
+        id: "science-09",
+        topic: "science",
+        difficulty: "medium",
+        question: "Which part of a plant cell carries out photosynthesis?",
+        options: ["Nucleus", "Chloroplast", "Vacuole", "Ribosome"],
+        correctOptionIndex: 1
+    },
+    {
+        id: "science-10",
+        topic: "science",
+        difficulty: "medium",
+        question: "Which unit measures electric current?",
+        options: ["Volt", "Watt", "Ampere", "Ohm"],
+        correctOptionIndex: 2
     }
 ];
 

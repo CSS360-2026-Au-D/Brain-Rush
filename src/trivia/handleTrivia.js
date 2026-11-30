@@ -15,6 +15,7 @@ async function showQuestion(message, progress) {
     }
 
     const question = progress.question;
+    const title = question.topic[0].toUpperCase() + question.topic.slice(1);
 
     const choices = question.options
         .map((option, index) => `${index + 1}. ${option}`)
@@ -22,7 +23,7 @@ async function showQuestion(message, progress) {
 
     await message.reply({
         embeds: [{
-            title: `Sports: Question ${progress.answered + 1}/${progress.total}`,
+            title: `${title}: Question ${progress.answered + 1}/${progress.total}`,
             description:
                 `${question.question}\n\n${choices}\n\n` +
                 "**Reply to this message** with `!answer 1`, " +
@@ -62,17 +63,15 @@ export async function handleTrivia(message, client) {
         }
 
         if (command === "!daily") {
-            if (
-                parts.length !== 2 ||
-                parts[1].toLowerCase() !== "sports"
-            ) {
-                await message.reply("Usage: !daily sports");
+            if (parts.length > 2 || (topic && !topics.includes(topic))) {
+                await message.reply("Use `!daily`, `!daily sports`, or `!daily science`.");
                 return true;
             }
 
             const progress = startDailyChallenge(
                 message.guild.id,
-                message.author.id
+                message.author.id,
+                topic
             );
 
             await showQuestion(message, progress);
@@ -101,7 +100,7 @@ export async function handleTrivia(message, client) {
         }
 
         const footer = prompt.embeds[0]?.footer?.text || "";
-        const match = /^brainrush:(\d+):(sports-\d+)$/.exec(footer);
+        const match = /^brainrush:(\d+):([a-z]+-\d+)$/.exec(footer);
 
         if (!match || match[1] !== message.author.id) {
             await message.reply("Reply to your own Brain Rush question.");
