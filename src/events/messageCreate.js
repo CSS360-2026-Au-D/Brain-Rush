@@ -7,6 +7,7 @@ import { handleTrivia } from "../trivia/handleTrivia";
 import { awardXP, calculateLevel } from "../xp/xpManager";
 import { getXP } from "../xp/xpStorage";
 import { awardActivityXP } from "../xp/activityXP";
+import { handleRanks } from "../xp/handleRanks";
 
 const event = {
     name: "messageCreate",
@@ -17,6 +18,10 @@ const event = {
         }
 
         if (await handleTrivia(message, client)) {
+            return;
+        }
+
+        if (await handleRanks(message)) {
             return;
         }
 
