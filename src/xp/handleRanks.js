@@ -1,5 +1,6 @@
 
 import { addRank, removeRank, getRanks } from "./rankStorage";
+import { isSafeRewardRole } from "./rankPermissions";
 
 export async function handleRanks(message) {
     const parts = message.content.trim().split(/\s+/);
@@ -69,10 +70,10 @@ export async function handleRanks(message) {
             role.id === serverId ||
             role.managed ||
             !role.editable ||
-            role.permissions.bitfield !== 0n
+            !isSafeRewardRole(role)
         ) {
             await message.reply(
-                "Choose a manageable reward role with no permissions."
+                "Choose a manageable reward role with approved permissions."
             );
             return true;
         }

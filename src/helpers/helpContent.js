@@ -10,7 +10,15 @@ export const helpEmbed = {
                 "`!daily sports` - Start today's Sports Daily Challenge.\n" +
                 "`!answer 1`, `!answer 2`, `!answer 3`, or `!answer 4` - Submit your answer by replying to a question.\n" +
                 "`!level @user` - Check a player's XP and level.\n" +
-                "`!leaderboard` - View the server leaderboard."
+                "`!leaderboard` - View the server leaderboard.\n" +
+                "`!ranks` - Display available rank rewards and required levels."
+        },
+        {
+            name: "Activity XP",
+            value:
+                "Earn 5 XP by participating in server conversations.\n" +
+                "Activity XP can be earned once every 60 seconds.\n" +
+                "Unlock rank rewards as you level up!"
         },
         {
             name: "📖 Help Commands",
@@ -19,9 +27,11 @@ export const helpEmbed = {
                 "`!howtoplay` - Learn how to play Brain-Rush."
         },
         {
-            name: "⚙️ Admin Command",
+            name: "⚙️ Admin Commands",
             value:
-                "`!testxp @user amount` - Add XP to a user (Administrator only)."
+                "`!testxp @user amount` - Add XP to a user (Administrator only).\n" +
+                "`!rankadd <level> @role` - Configure a rank reward (Admin only).\n" +
+                "`!rankremove <level>` - Remove a rank configuration (Admin only)."
         }
     ],
     footer: {

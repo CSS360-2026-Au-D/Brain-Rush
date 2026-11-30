@@ -5,6 +5,9 @@ import {
 } from "./dailyChallenge.js";
 
 import { saveInterest, topics } from "./interests.js";
+import { updateMemberRank } from "../xp/rankManager";
+import { calculateLevel } from "../xp/xpManager";
+import { getXP } from "../xp/xpStorage";
 
 async function showQuestion(message, progress) {
     if (progress.complete) {
@@ -130,6 +133,24 @@ export async function handleTrivia(message, client) {
             content: feedback,
             allowedMentions: { repliedUser: false }
         });
+
+        // Check for rank advancement after a correct answer
+        if (result.correct && result.xpAwarded > 0 && message.member) {
+            const xp = getXP(message.guild.id, message.author.id);
+            const level = calculateLevel(xp);
+
+            const newRank = await updateMemberRank(
+                message.member,
+                level
+            );
+
+            if (newRank) {
+                await message.reply(
+                    `🏆 Congratulations ${message.author}! ` +
+                    `You have unlocked the ${newRank.name} rank!`
+                );
+            }
+        }
 
         await showQuestion(message, result.progress);
     } catch (error) {
