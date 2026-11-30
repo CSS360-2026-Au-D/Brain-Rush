@@ -1,4 +1,7 @@
-
+import {
+    helpEmbed,
+    howToPlayEmbed
+} from "../helpers/helpContent";
 import { getLeaderboard } from "../xp/xpStorage";
 import { handleTrivia } from "../trivia/handleTrivia";
 import { awardXP, calculateLevel } from "../xp/xpManager";
@@ -18,6 +21,26 @@ const event = {
 
         const parts = message.content.trim().split(/\s+/);
 
+        // !help
+        if (parts[0].toLowerCase() === "!help") {
+            await message.reply({
+                embeds: [helpEmbed],
+                allowedMentions: { repliedUser: false }
+            });
+
+            return;
+        }
+
+        // !howtoplay
+        if (parts[0].toLowerCase() === "!howtoplay") {
+            await message.reply({
+                embeds: [howToPlayEmbed],
+                allowedMentions: { repliedUser: false }
+            });
+
+            return;
+        }
+        
         // !leaderboard
         if (parts[0] === "!leaderboard") {
             if (!message.guild) {
