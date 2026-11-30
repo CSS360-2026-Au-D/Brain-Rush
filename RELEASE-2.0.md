@@ -20,3 +20,63 @@ In the deployed bot's server, use a player who has yet to start today's challeng
 
 - Which part of integrating a second topic into the original sports flow took the most effort? Point to one code change or test you worked through.
 - How did the actual time for your three stories compare with the estimates? What would you change for the AI portion of #7?
+
+## Activity XP and Rank Rewards
+
+Version 2.0 introduces additional progression features that reward members for participating in server conversations and answering trivia questions.
+
+### Sprint 2 Stories
+
+| Story | Owner | Estimated time |
+| --- | --- | --- |
+| [#36 — Implement activity-based XP](https://github.com/CSS360-2026-Au-D/Brain-Rush/issues/36) | LuisFloresACode | 2–3 hours |
+| [#2 — Implement level rewards](https://github.com/CSS360-2026-Au-D/Brain-Rush/issues/2) | LuisFloresACode | 3–4 hours |
+| [#37 — Implement server-specific rank configuration](https://github.com/CSS360-2026-Au-D/Brain-Rush/issues/37) | LuisFloresACode | 3–5 hours |
+
+### New Features
+
+- Members earn 5 XP per eligible server message.
+- A 60-second cooldown prevents repeated messages from generating excessive XP.
+- Members automatically unlock configured Discord rank rewards.
+- Higher ranks can grant approved community permissions.
+- Previous configured ranks are replaced when members advance, while unrelated roles are preserved.
+- Rank configurations are stored persistently in SQLite and are independent between servers.
+- Rank progression is integrated with activity XP, trivia XP, and administrative XP commands.
+
+### New Commands
+
+| Command | Description |
+| --- | --- |
+| `!ranks` | Display available server rank rewards. |
+| `!rankadd <level> @role` | Configure a rank reward (Administrator only). |
+| `!rankremove <level>` | Remove a rank configuration (Administrator only). |
+
+### Deployment Requirements
+
+- Brain Rush requires the Manage Roles permission.
+- The bot's highest Discord role must be positioned above configured reward roles.
+- Reward roles must contain only approved permissions.
+- The existing SQLite data volume must remain mounted to preserve XP and rank configurations.
+
+### Testing
+
+- Five automated activity XP tests passed.
+- Three existing XP and leveling tests passed.
+- Application build completed successfully.
+- Rank configuration and permission validation were tested through Discord.
+- Mocked testing verified rank integration with DM trivia.
+
+### Discord Demonstration — Activity XP and Rank Rewards
+
+Use `!level @user` to display a member's current XP and level. Send a regular server message and check the member's XP again to demonstrate activity-based progression. Send another message within 60 seconds to demonstrate cooldown enforcement.
+
+Administrators can configure reward roles using `!rankadd`, and members can view available rewards using `!ranks`.
+
+Use `!testxp @user <amount>` to demonstrate automatic rank advancement. Verify that the highest eligible rank is assigned, previous configured ranks are removed, and unrelated roles are preserved.
+
+### Known Limitations
+
+- Activity XP cooldowns reset when the bot restarts.
+- Removing a rank configuration does not automatically revoke previously assigned roles.
+- Dedicated automated rank progression tests remain future work.
+
