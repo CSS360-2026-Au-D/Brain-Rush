@@ -11,6 +11,8 @@ curated multiple-choice questions.
 
 ### Commands
 
+- `!help` displays available commands and help information.
+- `!howtoplay` explains how to play Brain-Rush and how to earn XP through trivia challenges.
 - `!interest science` or `!interest sports` saves your preference for this server.
 - `!daily` starts today's five-question challenge in your saved topic. Sports is the default.
 - `!daily sports` or `!daily science` chooses a topic for a new challenge.
