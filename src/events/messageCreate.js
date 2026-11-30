@@ -1,4 +1,7 @@
-
+import {
+    helpEmbed,
+    howToPlayEmbed
+} from "../helpers/helpContent";
 import { getLeaderboard } from "../xp/xpStorage";
 import { handleTrivia } from "../trivia/handleTrivia";
 import { awardXP, calculateLevel } from "../xp/xpManager";
@@ -18,6 +21,26 @@ const event = {
 
         const parts = message.content.trim().split(/\s+/);
 
+        // !help
+        if (parts[0].toLowerCase() === "!help") {
+            await message.reply({
+                embeds: [helpEmbed],
+                allowedMentions: { repliedUser: false }
+            });
+
+            return;
+        }
+
+        // !howtoplay
+        if (parts[0].toLowerCase() === "!howtoplay") {
+            await message.reply({
+                embeds: [howToPlayEmbed],
+                allowedMentions: { repliedUser: false }
+            });
+
+            return;
+        }
+        
         // !leaderboard
         if (parts[0] === "!leaderboard") {
             if (!message.guild) {
@@ -141,6 +164,29 @@ const event = {
                 `Total XP: ${xp}\n` +
                 `XP until next level: ${xpNeeded}`
             );
+        }
+        
+        // Unknown command handler
+        const knownCommands = [
+            "!daily",
+            "!answer",
+            "!help",
+            "!howtoplay",
+            "!leaderboard",
+            "!testxp",
+            "!level"
+        ];
+
+        if (
+            parts[0].startsWith("!") &&
+            !knownCommands.includes(parts[0].toLowerCase())
+        ) {
+            await message.reply({
+                content:
+                    "⚠️ Unknown command! Your command may be incorrect.\n" +
+                    "Need help? Type `!help` or `!howtoplay` to see available commands and game instructions.",
+                allowedMentions: { repliedUser: false }
+            });
         }
     },
 };
