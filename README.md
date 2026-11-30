@@ -46,7 +46,7 @@ Brain-Rush includes a leaderboard that ranks server members based on their total
 
 ### Command
 
-/leaderboard — Display the top 10 users in the server, ranked by XP.
+`!leaderboard` — Display the top 10 users in the server, ranked by XP.
 
 The leaderboard displays each user's name, current level, and total XP.
 
