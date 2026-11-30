@@ -6,6 +6,9 @@ import {
 } from "./dailyChallenge.js";
 
 import { saveInterest, topics } from "./interests.js";
+import { updateMemberRank } from "../xp/rankManager";
+import { calculateLevel } from "../xp/xpManager";
+import { getXP } from "../xp/xpStorage";
 
 // Store each user's active DM quiz session.
 const activeSessions = new Map();
@@ -224,6 +227,27 @@ export async function handleTrivia(message, client) {
             });
         }
 
+        // Check for rank advancement after a correct answer.
+        if (result.correct && result.xpAwarded > 0) {
+            try {
+                const guild = await client.guilds.fetch(session.serverId);
+                const member = await guild.members.fetch(message.author.id);
+
+                const xp = getXP(session.serverId, message.author.id);
+                const level = calculateLevel(xp);
+
+                const newRank = await updateMemberRank(member, level);
+
+                if (newRank) {
+                    await message.reply(
+                        `🏆 Congratulations ${message.author}! ` +
+                        `You have unlocked the ${newRank.name} rank!`
+                    );
+                }
+            } catch (error) {
+                console.error("Could not update trivia rank:", error);
+            }
+        }
     } catch (error) {
         const expectedMessages = [
             "Start today's challenge with !daily.",

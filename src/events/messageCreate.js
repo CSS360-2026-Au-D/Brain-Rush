@@ -7,6 +7,8 @@ import { handleTrivia } from "../trivia/handleTrivia";
 import { awardXP, calculateLevel } from "../xp/xpManager";
 import { getXP } from "../xp/xpStorage";
 import { awardActivityXP } from "../xp/activityXP";
+import { handleRanks } from "../xp/handleRanks";
+import { updateMemberRank } from "../xp/rankManager";
 
 const event = {
     name: "messageCreate",
@@ -20,28 +22,51 @@ const event = {
             return;
         }
 
+        if (await handleRanks(message)) {
+            return;
+        }
+
         const parts = message.content.trim().split(/\s+/);
 
 
+    
     // Award XP for regular server messages
-    if (message.guild &&
+    if (
+        message.guild &&
         message.content.trim().length > 0 &&
-        !parts[0].startsWith("!")) {
-
+        !parts[0].startsWith("!")
+    ) {
         const result = awardActivityXP(
             message.guild.id,
             message.author.id
         );
 
-        if (result && result.leveledUp) {
-            await message.reply(
-                `🎉 Congratulations ${message.author}! ` +
-                `You reached Level ${result.level}!`
-            );
+        if (result) {
+            if (result.leveledUp) {
+                await message.reply(
+                    `🎉 Congratulations ${message.author}! ` +
+                    `You reached Level ${result.level}!`
+                );
+            }
+
+            if (message.member) {
+                const newRank = await updateMemberRank(
+                    message.member,
+                    result.level
+                );
+
+                if (newRank) {
+                    await message.reply(
+                        `🏆 Congratulations ${message.author}! ` +
+                        `You have unlocked the ${newRank.name} rank!`
+                    );
+                }
+            }
         }
 
         return;
     }
+
 
 
         // !help
@@ -150,6 +175,16 @@ const event = {
                 if (result.leveledUp) {
                     response += `\n🎉 ${user} leveled up!`;
                 }
+
+                const newRank = await updateMemberRank(
+                    member,
+                    result.level
+                );
+
+                if (newRank) {  
+                    response += `\n🏆 New rank unlocked: ${newRank.name}!`;
+                }
+
 
                 await message.reply(response);
             } catch (error) {

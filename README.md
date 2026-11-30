@@ -42,6 +42,34 @@ Users begin at Level 1 with 0 XP and gain one level for every 100 XP earned.
 
 XP is stored using SQLite and tracked separately for each user and Discord server. XP persists between bot restarts as long as the database is preserved.
 
+### Activity XP and Rank Rewards
+
+Members earn XP by participating in server conversations and correctly answering trivia questions.
+
+- Earn 5 XP per eligible message, with a 60-second cooldown per user per server.
+- Bot messages and commands do not earn activity XP.
+- Members gain one level for every 100 XP earned.
+- XP and rank configurations are stored persistently using SQLite.
+- Administrators can configure custom Discord roles as level rewards.
+- Members automatically receive their highest eligible rank, replacing their previous configured rank while retaining unrelated roles.
+- Reward roles support approved community permissions, such as attaching files, embedding links, and using external emojis and stickers.
+
+#### Rank Commands
+
+| Command | Description |
+|---|---|
+| `!ranks` | Display configured rank rewards and their required levels. |
+| `!rankadd <level> @role` | Configure a rank reward (Administrator only). |
+| `!rankremove <level>` | Remove a rank configuration (Administrator only). |
+
+#### Server Configuration
+
+Brain Rush requires the Manage Roles permission to assign rank rewards. The bot's highest role must be positioned above all configured reward roles.
+
+Reward roles cannot contain administrative or moderation permissions.
+
+Removing a rank configuration does not automatically revoke previously assigned roles.
+
 ## Server Leaderboard
 
 Brain-Rush includes a leaderboard that ranks server members based on their total XP.
