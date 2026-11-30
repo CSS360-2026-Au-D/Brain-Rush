@@ -29,6 +29,14 @@ function readState(serverId, userId) {
     `).get(serverId, userId);
 }
 
+export function dailyStatus(serverId, userId) {
+    const state = readState(serverId, userId);
+    if (!state || state.day !== todayUTC()) return null;
+    const ids = JSON.parse(state.question_ids);
+    const topic = questionBank.find(question => question.id === ids[0]).topic;
+    return { topic, answered: state.answered, total: ids.length };
+}
+
 function displayProgress(state) {
     const ids = JSON.parse(state.question_ids);
 
@@ -120,7 +128,7 @@ const answerTransaction = db.transaction(
         const state = readState(serverId, userId);
 
         if (!state || state.day !== todayUTC()) {
-            throw new Error("Start today's challenge with !daily sports.");
+            throw new Error("Start today's challenge with !daily.");
         }
 
         const ids = JSON.parse(state.question_ids);

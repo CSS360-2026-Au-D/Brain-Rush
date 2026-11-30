@@ -1,5 +1,6 @@
 import {
     startDailyChallenge,
+    dailyStatus,
     answerDailyQuestion
 } from "./dailyChallenge.js";
 
@@ -63,6 +64,13 @@ export async function handleTrivia(message, client) {
         }
 
         if (command === "!daily") {
+            if (topic === "status" && parts.length === 2) {
+                const status = dailyStatus(message.guild.id, message.author.id);
+                await message.reply(status
+                    ? `Today's ${status.topic} challenge: ${status.answered}/${status.total} answered.`
+                    : "No challenge started today. Use `!daily` to begin.");
+                return true;
+            }
             if (parts.length > 2 || (topic && !topics.includes(topic))) {
                 await message.reply("Use `!daily`, `!daily sports`, or `!daily science`.");
                 return true;
@@ -126,7 +134,7 @@ export async function handleTrivia(message, client) {
         await showQuestion(message, result.progress);
     } catch (error) {
         const expectedMessages = [
-            "Start today's challenge with !daily sports.",
+            "Start today's challenge with !daily.",
             "You finished today's five questions!",
             "That question is no longer active."
         ];
@@ -136,7 +144,7 @@ export async function handleTrivia(message, client) {
         } else {
             console.error("Trivia command failed:", error);
             await message.reply(
-                "Something went wrong. Use !daily sports to resume your challenge."
+                "Something went wrong. Please try your command again."
             );
         }
     }

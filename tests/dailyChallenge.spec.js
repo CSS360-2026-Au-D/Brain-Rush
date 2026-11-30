@@ -126,7 +126,39 @@ describe("Daily sports challenges", function () {
 
         assert.equal(getXP("another-server", "correct-user"), 0);
     });
-        it("lets a player start a challenge, answer, and check their XP", async function () {
+    it("selects science, grades the reply and reports progress without consuming attempts", async function () {
+        const event = require("../src/events/messageCreate.js").default;
+        const client = { user: { id: "99999" } };
+        const replies = [];
+        const message = {
+            author: { id: "5566" }, guild: { id: "science-server" },
+            reply: async response => replies.push(response)
+        };
+        async function send(content, extra = {}) {
+            await event.execute({ ...message, content, ...extra }, client);
+            return replies.pop();
+        }
+
+        assert.match(await send("!interest science"), /Saved science/);
+        assert.match(await send("!interest music"), /interest sports.*interest science/);
+        assert.match(await send("!daily status"), /No challenge started/);
+        const prompt = (await send("!daily")).embeds[0];
+        const id = prompt.footer.text.split(":")[2];
+        assert.match(prompt.title, /Science: Question 1\/5/);
+        assert.match(id, /^science-/);
+        assert.match(await send("!daily status"), /science.*0\/5/);
+        await send("!interest sports");
+        assert.equal((await send("!daily")).embeds[0].footer.text, prompt.footer.text);
+        await send(`!answer ${correctOption(id) + 1}`, {
+            reference: { messageId: "first" },
+            fetchReference: async () => ({ author: client.user, embeds: [prompt] })
+        });
+        assert.equal(replies.pop().content, "Correct! +10 XP.");
+        assert.match(await send("!daily status"), /science.*1\/5/);
+        assert.match(await send("!daily status"), /science.*1\/5/);
+    });
+
+    it("lets a player start a challenge, answer, and check their XP", async function () {
         const event = require("../src/events/messageCreate.js").default;
         const player = { id: "12345", bot: false };
         const client = { user: { id: "99999" } };
