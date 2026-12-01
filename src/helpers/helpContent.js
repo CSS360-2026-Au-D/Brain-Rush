@@ -5,33 +5,42 @@ export const helpEmbed = {
     color: 0x5865F2,
     fields: [
         {
-            name: "🎮 Game Commands",
+            name: "🎮 Daily Challenge Commands",
             value:
-                "`!daily sports` - Start today's Sports Daily Challenge.\n" +
-                "`!answer 1`, `!answer 2`, `!answer 3`, or `!answer 4` - Submit your answer by replying to a question.\n" +
+                "`!interest sports` - Choose Sports as your trivia interest.\n" +
+                "`!interest science` - Choose Science as your trivia interest.\n" +
+                "`!daily` - Start today's five-question challenge based on your saved interest.\n" +
+                "`!daily sports` - Start today's Sports challenge.\n" +
+                "`!daily science` - Start today's Science challenge.\n" +
+                "`!daily status` - Check your daily challenge progress.\n" +
+                "`!answer 1`, `!answer 2`, `!answer 3`, or `!answer 4` - Submit your answer in DM."
+        },
+        {
+            name: "🏆 Progression Commands",
+            value:
                 "`!level @user` - Check a player's XP and level.\n" +
                 "`!leaderboard` - View the server leaderboard.\n" +
                 "`!ranks` - Display available rank rewards and required levels."
         },
         {
-            name: "Activity XP",
+            name: "💬 Activity XP",
             value:
                 "Earn 5 XP by participating in server conversations.\n" +
                 "Activity XP can be earned once every 60 seconds.\n" +
                 "Unlock rank rewards as you level up!"
         },
         {
+            name: "⚙️ Admin Commands",
+            value:
+                "`!testxp @user <amount>` - Add XP to a user (Administrator only).\n" +
+                "`!rankadd <level> @role` - Configure a rank reward (Administrator only).\n" +
+                "`!rankremove <level>` - Remove a rank configuration (Administrator only)."
+        },
+        {
             name: "📖 Help Commands",
             value:
                 "`!help` - Display available commands.\n" +
                 "`!howtoplay` - Learn how to play Brain-Rush."
-        },
-        {
-            name: "⚙️ Admin Commands",
-            value:
-                "`!testxp @user amount` - Add XP to a user (Administrator only).\n" +
-                "`!rankadd <level> @role` - Configure a rank reward (Admin only).\n" +
-                "`!rankremove <level>` - Remove a rank configuration (Admin only)."
         }
     ],
     footer: {
@@ -45,36 +54,42 @@ export const howToPlayEmbed = {
     color: 0x5865F2,
     fields: [
         {
-            name: "1️⃣ Start a Daily Challenge",
-            value: "Type `!daily sports` to start today's Sports Daily Challenge."
+            name: "1️⃣ Choose Your Trivia Interest",
+            value:
+                "Use `!interest sports` or `!interest science` to select your preferred trivia topic."
         },
         {
-            name: "2️⃣ Answer the Questions",
+            name: "2️⃣ Start a Daily Challenge",
             value:
-                "Each daily challenge contains 5 questions with 4 answer choices.\n" +
-                "Reply directly to the bot's question message with `!answer 1`, `!answer 2`, `!answer 3`, or `!answer 4`."
+                "Type `!daily` to start a five-question challenge based on your saved interest. You can also use `!daily sports` or `!daily science` to choose a topic directly."
         },
         {
-            name: "3️⃣ Earn XP",
+            name: "3️⃣ Answer the Questions",
             value:
-                "Answer questions correctly to earn XP. " +
-                "Incorrect answers do not take away your XP. " +
-                "The bot will tell you how much XP you earn."
+                "Reply in DM with `!answer 1`, `!answer 2`, `!answer 3`, or `!answer 4` to submit your answer."
         },
         {
-            name: "4️⃣ Level Up",
+            name: "4️⃣ Check Your Progress",
             value:
-                "Earn XP to increase your level. " +
-                "Every 100 XP advances you to the next level."
+                "Use `!daily status` to see how many questions you have answered today."
         },
         {
-            name: "5️⃣ Track Your Progress",
+            name: "5️⃣ Earn XP and Level Up",
             value:
-                "Use `!level @user` to check a player's progress.\n" +
-                "Use `!leaderboard` to compare XP and levels with other server members."
+                "Correct answers earn 10 XP. You can also earn 5 XP through regular server conversations, with a 60-second cooldown. Every 100 XP advances you to the next level."
+        },
+        {
+            name: "6️⃣ Unlock Rank Rewards",
+            value:
+                "Earn levels to unlock configured Discord rank rewards. Use `!ranks` to see available rewards."
+        },
+        {
+            name: "7️⃣ Track Your Progress",
+            value:
+                "Use `!level @user` to check a player's progress and `!leaderboard` to compare XP and levels with other server members."
         }
     ],
     footer: {
         text: "A new Daily Challenge is available after midnight UTC."
     }
-};
+}
