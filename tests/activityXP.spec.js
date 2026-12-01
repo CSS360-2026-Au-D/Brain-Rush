@@ -43,8 +43,14 @@ describe("Activity XP", function () {
         }
     });
 
+
     after(function () {
         if (db) db.close();
+
+        // Clear cached modules that may still hold the closed database.
+        delete require.cache[require.resolve("../src/xp/xpStorage.js")];
+        delete require.cache[require.resolve("../src/xp/xpManager.js")];
+        delete require.cache[require.resolve("../src/xp/activityXP.js")];
 
         if (temporaryFolder) {
             fs.rmSync(temporaryFolder, {
