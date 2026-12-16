@@ -10,17 +10,17 @@ describe("Daily sports challenges", function () {
     let getXP;
     let questionBank;
     let temporaryFolder;
-    const originalKey = process.env.OPENAI_API_KEY;
+    const originalKey = process.env.GEMINI_API_KEY;
     const originalFetch = global.fetch;
 
     beforeEach(function () {
-        delete process.env.OPENAI_API_KEY;
+        delete process.env.GEMINI_API_KEY;
     });
 
     afterEach(function () {
         global.fetch = originalFetch;
-        if (originalKey === undefined) delete process.env.OPENAI_API_KEY;
-        else process.env.OPENAI_API_KEY = originalKey;
+        if (originalKey === undefined) delete process.env.GEMINI_API_KEY;
+        else process.env.GEMINI_API_KEY = originalKey;
     });
 
     before(function () {
@@ -319,26 +319,31 @@ describe("Daily sports challenges", function () {
         return {
             ok: true,
             json: async () => ({
-                status: "completed",
-                output: [{ type: "message", content: [
-                    { type: "output_text", text: JSON.stringify({ questions }) }
-                ] }]
+                candidates: [{
+                    finishReason: "STOP",
+                    content: { parts: [{ text: JSON.stringify({ questions }) }] }
+                }]
             })
         };
     }
 
     const sample = Array.from({ length: 5 }, (_, i) => ({
-        question: `Movie question ${i}?`, options: ["A", "B", "C", "D"], correctOptionIndex: i % 4
+        question: `Movie question ${i}?`, answer: `Answer ${i}`, distractors: ["A", "B", "C"]
     }));
 
     it("shares a topic request, resumes the saved AI round and grades all five answers", async function () {
         const { handleTrivia } = require("../src/trivia/handleTrivia");
         const { dailyStatus } = require("../src/trivia/dailyChallenge");
-        process.env.OPENAI_API_KEY = "dummy";
+        process.env.GEMINI_API_KEY = "dummy";
         let calls = 0;
         global.fetch = async (url, options) => {
             calls++;
-            assert.equal(options.headers.Authorization, "Bearer dummy");
+            assert.match(url, /^https:\/\/generativelanguage\.googleapis\.com\/v1beta\/models\/[^/]+:generateContent$/);
+            assert.equal(options.headers["x-goog-api-key"], "dummy");
+            assert.doesNotMatch(url + options.body, /dummy/);
+            const config = JSON.parse(options.body).generationConfig;
+            assert.equal(config.responseMimeType, "application/json");
+            assert.equal(config.responseJsonSchema.properties.questions.minItems, 5);
             assert.match(options.body, /movies/);
             assert.doesNotMatch(options.body, /private-user|private-server/);
             return mockResponse(sample);
@@ -356,15 +361,16 @@ describe("Daily sports challenges", function () {
         assert.match(dms[0].footer.text, /AI-generated/);
         assert.match(dms[0].description, /Movie question 0/);
         assert.deepEqual(dms[0], dms[1]);
-        delete process.env.OPENAI_API_KEY;
+        delete process.env.GEMINI_API_KEY;
         let progress = startDailyChallenge(server, user, "sports");
         for (let i = 0; i < 5; i++) {
             assert.equal(progress.question.correctOptionIndex, undefined);
             const id = progress.question.id;
-            const result = answerDailyQuestion(server, user, id, i === 0 ? 2 : i % 4);
+            const choice = progress.question.options.indexOf(i === 0 ? "B" : sample[i].answer);
+            const result = answerDailyQuestion(server, user, id, choice);
             assert.equal(result.correct, i !== 0);
-            assert.equal(result.correctAnswer, sample[i].options[i % 4]);
-            assert.throws(() => answerDailyQuestion(server, user, id, i % 4));
+            assert.equal(result.correctAnswer, sample[i].answer);
+            assert.throws(() => answerDailyQuestion(server, user, id, choice));
             progress = result.progress;
         }
         assert.equal(getXP(server, user), 40);
@@ -375,8 +381,8 @@ describe("Daily sports challenges", function () {
         const { generateQuestions } = require("../src/trivia/aiQuestions");
         for (const invalid of [
             sample.slice(1), sample.map(() => sample[0]),
-            ...[{ options: ["A", "B", "C", "a"] }, { correctOptionIndex: 4 },
-                { options: ["A"] }, { question: "@everyone" }].map(change =>
+            ...[{ distractors: ["A", "B", "a"] }, { answer: " b " }, { answer: "" },
+                { distractors: ["A"] }, { question: "@everyone" }].map(change =>
                 [{ ...sample[0], ...change }, ...sample.slice(1)])
         ]) {
             global.fetch = async () => mockResponse(invalid);
@@ -384,10 +390,22 @@ describe("Daily sports challenges", function () {
         }
     });
 
+    it("rejects blocked, truncated and invalid Gemini output", async function () {
+        const { generateQuestions } = require("../src/trivia/aiQuestions");
+        for (const body of [
+            { promptFeedback: { blockReason: "SAFETY" } },
+            { candidates: [{ finishReason: "MAX_TOKENS" }] },
+            { candidates: [{ finishReason: "STOP", content: { parts: [{ text: "{" }] } }] }
+        ]) {
+            global.fetch = async () => ({ ok: true, json: async () => body });
+            await assert.rejects(generateQuestions("science", "test"));
+        }
+    });
+
     it("falls back on missing credentials, rate limits, timeout and malformed output", async function () {
         const { startPersonalizedChallenge } = require("../src/trivia/dailyChallenge");
         for (const topic of ["movies", "gaming", "sports", "science"]) {
-            if (topic !== "movies") process.env.OPENAI_API_KEY = "dummy";
+            if (topic !== "movies") process.env.GEMINI_API_KEY = "dummy";
             global.fetch = async () => {
                 if (topic === "sports") throw new Error("timeout");
                 return topic === "gaming" ? { ok: false, status: 429 } : mockResponse([]);

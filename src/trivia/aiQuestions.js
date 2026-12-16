@@ -4,14 +4,14 @@ const schema = {
     type: "object", additionalProperties: false, required: ["questions"],
     properties: {
         questions: {
-            type: "array",
+            type: "array", minItems: 5, maxItems: 5,
             items: {
                 type: "object", additionalProperties: false,
-                required: ["question", "options", "correctOptionIndex"],
+                required: ["question", "answer", "distractors"],
                 properties: {
                     question: { type: "string" },
-                    options: { type: "array", items: { type: "string" } },
-                    correctOptionIndex: { type: "integer", enum: [0, 1, 2, 3] }
+                    answer: { type: "string" },
+                    distractors: { type: "array", minItems: 3, maxItems: 3, items: { type: "string" } }
                 }
             }
         }
@@ -32,35 +32,47 @@ function distinct(values) {
 
 export async function generateQuestions(topic, day) {
     if (!topics.includes(topic)) throw new RangeError("Unsupported topic");
-    const response = await fetch("https://api.openai.com/v1/responses", {
+    const model = process.env.GEMINI_MODEL?.trim() || "gemini-3.1-flash-lite";
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    const prompt = `Write five distinct medium difficulty ${topic} trivia questions for all ages.
+Use stable facts with one unambiguous, verifiable answer. Avoid records that change over time.
+For each question give the correct answer as text and three distinct, plausible but incorrect distractors.
+Check that the answer is true and none of the distractors could be correct.
+Use short plain text without choice labels, links or Markdown.`;
+    const response = await fetch(endpoint, {
         method: "POST",
+        redirect: "error",
         headers: {
-            Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
+            "x-goog-api-key": process.env.GEMINI_API_KEY?.trim(),
             "Content-Type": "application/json"
         },
         signal: AbortSignal.timeout(15000),
         body: JSON.stringify({
-            model: process.env.OPENAI_MODEL || "gpt-4.1-mini",
-            store: false,
-            max_output_tokens: 1200,
-            input: `Write five distinct medium difficulty ${topic} trivia questions for all ages. Use stable, verifiable facts. For each give four distinct short plain text options, exactly one unambiguous correct answer, and its zero-based correctOptionIndex. Vary the answer position. No links or Markdown.`,
-            text: { format: { type: "json_schema", name: "trivia", strict: true, schema } }
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: {
+                maxOutputTokens: 2048,
+                responseMimeType: "application/json",
+                responseJsonSchema: schema
+            }
         })
     });
-    if (!response.ok) throw new Error("Trivia request failed");
+    if (!response.ok) throw new Error(`Gemini HTTP ${response.status}`);
     const result = await response.json();
-    if (result.status !== "completed") throw new Error("Incomplete trivia");
-    const message = result.output.find(item => item.type === "message");
-    const { questions } = JSON.parse(message.content.find(item => item.type === "output_text").text);
+    const candidate = result.candidates?.[0];
+    if (candidate?.finishReason !== "STOP") throw new Error("Incomplete trivia");
+    const text = candidate.content.parts.filter(part => !part.thought).map(part => part.text).join("");
+    const { questions } = JSON.parse(text);
     if (!Array.isArray(questions) || questions.length !== 5) throw new Error("Expected five questions");
     const batch = questions.map((item, index) => {
-        const options = item.options.map(value => plainText(value, 100));
-        if (options.length !== 4 || !distinct(options) ||
-            ![0, 1, 2, 3].includes(item.correctOptionIndex)) throw new Error("Invalid choices");
+        const options = item.distractors.map(value => plainText(value, 100));
+        // Assign the answer position locally so the model cannot miscount the index.
+        const correctOptionIndex = Math.floor(Math.random() * 4);
+        options.splice(correctOptionIndex, 0, plainText(item.answer, 100));
+        if (options.length !== 4 || !distinct(options)) throw new Error("Invalid choices");
         return {
             id: `ai-${day}-${topic}-${index}`, topic, difficulty: "medium",
             question: plainText(item.question, 300), options,
-            correctOptionIndex: item.correctOptionIndex
+            correctOptionIndex
         };
     });
     if (!distinct(batch.map(item => item.question))) throw new Error("Repeated question");
@@ -70,7 +82,7 @@ export async function generateQuestions(topic, day) {
 // Share one request per topic and UTC day, including simultaneous starts.
 const batches = new Map();
 export function dailyBatch(topic, day) {
-    if (!process.env.OPENAI_API_KEY?.trim()) return null;
+    if (!process.env.GEMINI_API_KEY?.trim()) return null;
     const cached = batches.get(topic);
     if (cached?.day === day && Date.now() < cached.expires) return cached.promise;
     const entry = { day, expires: Infinity };

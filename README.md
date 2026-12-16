@@ -9,17 +9,17 @@ BrainRush is a Discord leveling bot that rewards community engagement, daily que
 Choose sports, science, gaming or movies. The DM footer shows whether
 questions came from AI or the built-in bank. See [release notes](RELEASE-2.1.md).
 
-### Optional OpenAI setup
+### Optional Gemini setup
 
 Use Node 22 and run `npm ci`. For local play, copy `.env-sample` to `.env`
-if needed, set the Discord `TOKEN` and add `OPENAI_API_KEY` from the
-[API keys page](https://platform.openai.com/api-keys). Restart with `npm start`.
+if needed, set the Discord `TOKEN` and add `GEMINI_API_KEY` from the
+[API keys page](https://aistudio.google.com/api-keys). Restart with `npm start`.
 In production, inject these values as runtime secrets. Never paste keys
 into Discord, screenshots, source files or container build arguments.
 
-The default `OPENAI_MODEL` is `gpt-4.1-mini`. The bot sends the selected
-topic and fixed instructions to the OpenAI Responses API. No player IDs,
-server names, answers or chat history are sent. API usage can incur charges.
+The default `GEMINI_MODEL` is `gemini-3.1-flash-lite`. The bot sends the selected
+topic and fixed instructions to the Google Gemini API. No player IDs,
+server names, answers or chat history are sent. Use a free-tier project for free usage within quota. Paid projects may incur charges.
 Each bot process shares a successful batch per topic until midnight UTC.
 If a request fails, new rounds use local questions for 60 seconds before
 the next attempt. Missing keys keep the bot in local mode.
