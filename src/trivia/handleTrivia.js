@@ -1,11 +1,11 @@
 
 import {
-    startPersonalizedChallenge,
+    startDailyChallenge,
     dailyStatus,
     answerDailyQuestion
 } from "./dailyChallenge.js";
 
-import { saveInterest, topics } from "./interests.js";
+import { saveInterest, validTopic } from "./interests.js";
 import { updateMemberRank } from "../xp/rankManager";
 import { calculateLevel } from "../xp/xpManager";
 import { getXP } from "../xp/xpStorage";
@@ -64,11 +64,11 @@ export async function handleTrivia(message, client) {
                 return true;
             }
 
-            const topic = parts[1]?.toLowerCase();
+            const topic = parts.slice(1).join(" ") || undefined;
 
-            if (parts.length !== 2 || !topics.includes(topic)) {
+            if (!validTopic(topic)) {
                 await message.reply(
-                    `Use \`!interest <topic>\`. Topics include ${topics.join(", ")}.`
+                    "Enter a topic up to 80 characters without mentions or links, like `!interest Formula 1` or `!daily ancient Egypt`."
                 );
                 return true;
             }
@@ -95,10 +95,10 @@ export async function handleTrivia(message, client) {
                 return true;
             }
 
-            const topic = parts[1]?.toLowerCase();
+            const topic = parts.slice(1).join(" ") || undefined;
 
             // Show today's challenge progress.
-            if (topic === "status" && parts.length === 2) {
+            if (topic?.toLowerCase() === "status") {
                 const status = dailyStatus(
                     message.guild.id,
                     message.author.id
@@ -113,12 +113,9 @@ export async function handleTrivia(message, client) {
                 return true;
             }
 
-            if (
-                parts.length > 2 ||
-                (topic && !topics.includes(topic))
-            ) {
+            if (topic && !validTopic(topic)) {
                 await message.reply(
-                    `Use \`!daily\` or \`!daily <topic>\`. Topics include ${topics.join(", ")}.`
+                    "Enter a topic up to 80 characters without mentions or links, like `!interest Formula 1` or `!daily ancient Egypt`."
                 );
                 return true;
             }
@@ -126,11 +123,16 @@ export async function handleTrivia(message, client) {
             const serverId = message.guild.id;
             const userId = message.author.id;
 
-            const progress = await startPersonalizedChallenge(
+            const progress = await startDailyChallenge(
                 serverId,
                 userId,
                 topic
             );
+
+            if (!progress) {
+                await message.reply("I couldn't generate a quiz for that topic. Try a different topic or retry later. Your daily attempt is still available.");
+                return true;
+            }
 
             // Send the question directly to the user's DM.
             try {

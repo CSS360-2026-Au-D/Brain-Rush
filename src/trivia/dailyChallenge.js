@@ -1,9 +1,9 @@
 import { db } from "../xp/xpStorage";
 import { awardXP } from "../xp/xpManager";
-import { createChallenge, checkAnswer } from "./challenge.js";
+import { checkAnswer } from "./challenge.js";
 import { questionBank } from "./questionBank.js";
 import { getInterest } from "./interests.js";
-import { dailyBatch } from "./aiQuestions.js";
+import { generateQuestions } from "./aiQuestions.js";
 
 const XP_PER_CORRECT = 10;
 
@@ -77,73 +77,48 @@ function displayProgress(state) {
     };
 }
 
-const startTransaction = db.transaction((serverId, userId, requestedTopic, generated) => {
-    const day = todayUTC();
-    let state = readState(serverId, userId);
-
-    // Resume today's challenge instead of generating extra questions.
-    if (state && state.day === day) {
-        return displayProgress(state);
-    }
-
-    const topic = requestedTopic ?? getInterest(serverId, userId);
-    let history = state ? JSON.parse(state.history) : [];
-
-    const remaining = questionBank.filter(
-        question =>
-            question.topic === topic &&
-            !history.includes(question.id)
-    );
-
-    // Reuse the bank only after fewer than five unseen questions remain.
-    if (!generated && remaining.length < 5) {
-        const topicIds = new Set(questionBank.filter(q => q.topic === topic).map(q => q.id));
-        history = history.filter(id => !topicIds.has(id));
-    }
-
-    const questions = generated ?? createChallenge({
-        interests: [topic],
-        count: 5,
-        excludedIds: history
-    });
-
-    const ids = questions.map(question => question.id);
-    const updatedHistory = generated ? history : [...new Set([...history, ...ids])];
-
+const startTransaction = db.transaction((serverId, userId, day, generated) => {
+    const state = readState(serverId, userId);
+    if (state?.day === day) return displayProgress(state);
+    const ids = generated.map(question => question.id);
     db.prepare(`
         INSERT INTO daily_challenges
             (server_id, user_id, day, question_ids, answered, history, generated)
-        VALUES (?, ?, ?, ?, 0, ?, ?)
+        VALUES (?, ?, ?, ?, 0, '[]', ?)
         ON CONFLICT(server_id, user_id) DO UPDATE SET
             day = excluded.day,
             question_ids = excluded.question_ids,
             answered = 0,
-            history = excluded.history,
             generated = excluded.generated
     `).run(
         serverId,
         userId,
         day,
         JSON.stringify(ids),
-        JSON.stringify(updatedHistory),
-        generated ? JSON.stringify(generated) : null
+        JSON.stringify(generated)
     );
 
     return displayProgress(readState(serverId, userId));
 });
 
-export function startDailyChallenge(serverId, userId, requestedTopic) {
-    return startTransaction.immediate(serverId, userId, requestedTopic);
-}
-
-export async function startPersonalizedChallenge(serverId, userId, requestedTopic) {
+// Coalesce simultaneous starts for one player, even if the second command changes topic.
+const pending = new Map();
+export async function startDailyChallenge(serverId, userId, requestedTopic) {
     const day = todayUTC();
     const state = readState(serverId, userId);
     if (state?.day === day) return displayProgress(state);
+    const key = JSON.stringify([serverId, userId, day]);
+    if (pending.has(key)) return pending.get(key);
     const topic = requestedTopic ?? getInterest(serverId, userId);
-    // Never hold a SQLite write lock while waiting for the provider.
-    const batch = await dailyBatch(topic, day);
-    return startTransaction.immediate(serverId, userId, topic, day === todayUTC() ? batch : null);
+    const request = generateQuestions(topic, day)
+        .catch(() => null)
+        .then(batch => {
+            if (!batch || todayUTC() !== day) return null;
+            return startTransaction.immediate(serverId, userId, day, batch);
+        })
+        .finally(() => pending.delete(key));
+    pending.set(key, request);
+    return request;
 }
 
 const answerTransaction = db.transaction(

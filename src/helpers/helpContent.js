@@ -7,7 +7,7 @@ export const helpEmbed = {
         {
             name: "🎮 Daily Challenge Commands",
             value:
-                "`!interest <topic>` - Save sports, science, gaming or movies.\n" +
+                "`!interest <topic>` - Save a topic like Japanese street food.\n" +
                 "`!daily` - Start today's five-question challenge based on your saved interest.\n" +
                 "`!daily <topic>` - Override your interest for a new round.\n" +
                 "`!daily status` - Check your daily challenge progress.\n" +
@@ -54,12 +54,12 @@ export const howToPlayEmbed = {
         {
             name: "1️⃣ Choose Your Trivia Interest",
             value:
-                "Use `!interest <topic>` with sports, science, gaming or movies to select your preferred trivia topic."
+                "Try `!interest ancient Egypt` or choose your own topic (up to 80 characters). Gemini receives the topic, so leave out private information."
         },
         {
             name: "2️⃣ Start a Daily Challenge",
             value:
-                "Type `!daily` to start a five-question challenge based on your saved interest. Use `!daily movies` to override your choice. The DM footer identifies AI-generated questions."
+                "Type `!daily` to start a five-question challenge based on your saved interest. Use `!daily Formula 1` to override your choice. The DM footer identifies AI-generated questions."
         },
         {
             name: "3️⃣ Answer the Questions",
