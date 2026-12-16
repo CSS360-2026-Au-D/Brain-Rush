@@ -4,18 +4,33 @@
 
 BrainRush is a Discord leveling bot that rewards community engagement, daily question answering, and participation with XP, levels, and server-based rewards.
 
-## Version 2.0 daily challenges
+## Version 2.1 daily challenges
 
-Choose from 15 sports questions or 10 science questions. Both topics use
-curated multiple-choice questions.
+Choose sports, science, gaming or movies. The DM footer shows whether
+questions came from AI or the built-in bank. See [release notes](RELEASE-2.1.md).
+
+### Optional OpenAI setup
+
+Use Node 22 and run `npm ci`. For local play, copy `.env-sample` to `.env`
+if needed, set the Discord `TOKEN` and add `OPENAI_API_KEY` from the
+[API keys page](https://platform.openai.com/api-keys). Restart with `npm start`.
+In production, inject these values as runtime secrets. Never paste keys
+into Discord, screenshots, source files or container build arguments.
+
+The default `OPENAI_MODEL` is `gpt-4.1-mini`. The bot sends the selected
+topic and fixed instructions to the OpenAI Responses API. No player IDs,
+server names, answers or chat history are sent. API usage can incur charges.
+Each bot process shares a successful batch per topic until midnight UTC.
+If a request fails, new rounds use local questions for 60 seconds before
+the next attempt. Missing keys keep the bot in local mode.
 
 ### Commands
 
 - `!help` displays available commands and help information.
 - `!howtoplay` explains how to play Brain-Rush and how to earn XP through trivia challenges.
-- `!interest science` or `!interest sports` saves your preference for this server.
+- `!interest gaming` saves your preference for this server. Substitute any supported topic.
 - `!daily` starts today's five-question challenge in your saved topic. Sports is the default.
-- `!daily sports` or `!daily science` chooses a topic for a new challenge.
+- `!daily movies` chooses a topic for a new challenge without changing your preference.
 - `!daily status` shows the active topic and number answered without consuming an attempt.
 - Once started, today's challenge always resumes in its original topic.
 - Check your Discord DM and type `!answer 1` through `!answer 4` directly. No message reply is required.
@@ -28,8 +43,9 @@ Daily challenges reset at midnight UTC. Progress and XP are stored in
 `data/xp.sqlite` and survive bot restarts when that database is preserved.
 Deployment must retain the data folder across restarts and updates.
 
-Questions do not repeat until the selected topic's question bank is
-exhausted. Previously answered question messages cannot award XP again.
+Local rounds reuse questions once fewer than five unseen questions remain.
+Generated questions can repeat across days and may contain factual errors.
+Previously answered question IDs cannot award XP again.
 
 ## XP and Leveling
 

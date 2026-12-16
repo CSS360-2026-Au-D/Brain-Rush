@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:72fa0e3b-2d2e-4b07-932e-4deb0e53e4db",
+  "serialNumber": "urn:uuid:96c9c8e8-ea46-490b-bbc3-68769224b549",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-11-30T04:32:54.014Z",
+    "timestamp": "2026-12-16T22:36:01.808Z",
     "lifecycles": [
       {
         "phase": "pre-build"
@@ -19,14 +19,14 @@
       }
     ],
     "component": {
-      "bom-ref": "memebot_discord@2.0.0",
+      "bom-ref": "memebot_discord@2.1.0",
       "type": "library",
-      "name": "Brain-Rush-v2",
-      "version": "2.0.0",
+      "name": "Brain-Rush",
+      "version": "2.1.0",
       "scope": "required",
       "author": "Shubham Jaiswal",
       "description": "this is a demo project for teaching how to build a discord bot",
-      "purl": "pkg:npm/memebot_discord@2.0.0",
+      "purl": "pkg:npm/memebot_discord@2.1.0",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -7319,7 +7319,7 @@
   ],
   "dependencies": [
     {
-      "ref": "memebot_discord@2.0.0",
+      "ref": "memebot_discord@2.1.0",
       "dependsOn": [
         "ascii-table@0.0.9",
         "axios@0.27.2",

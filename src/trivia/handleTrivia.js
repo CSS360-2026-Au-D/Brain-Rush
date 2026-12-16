@@ -1,6 +1,6 @@
 
 import {
-    startDailyChallenge,
+    startPersonalizedChallenge,
     dailyStatus,
     answerDailyQuestion
 } from "./dailyChallenge.js";
@@ -41,7 +41,8 @@ function buildQuestionEmbed(progress, feedback = "") {
             `${question.question}\n\n${choices}\n\n` +
             "**Simply type** `!answer 1`, `!answer 2`, " +
             "`!answer 3`, or `!answer 4` in this DM.",
-        color: 0x5865F2
+        color: 0x5865F2,
+        footer: { text: question.generated ? "AI-generated trivia" : "Brain-Rush question bank" }
     };
 }
 
@@ -67,7 +68,7 @@ export async function handleTrivia(message, client) {
 
             if (parts.length !== 2 || !topics.includes(topic)) {
                 await message.reply(
-                    "Choose an interest with `!interest sports` or `!interest science`."
+                    `Use \`!interest <topic>\`. Topics include ${topics.join(", ")}.`
                 );
                 return true;
             }
@@ -117,7 +118,7 @@ export async function handleTrivia(message, client) {
                 (topic && !topics.includes(topic))
             ) {
                 await message.reply(
-                    "Use `!daily`, `!daily sports`, or `!daily science`."
+                    `Use \`!daily\` or \`!daily <topic>\`. Topics include ${topics.join(", ")}.`
                 );
                 return true;
             }
@@ -125,7 +126,7 @@ export async function handleTrivia(message, client) {
             const serverId = message.guild.id;
             const userId = message.author.id;
 
-            const progress = startDailyChallenge(
+            const progress = await startPersonalizedChallenge(
                 serverId,
                 userId,
                 topic

@@ -1,6 +1,6 @@
 import { db } from "../xp/xpStorage";
 
-export const topics = ["sports", "science"];
+export const topics = ["sports", "science", "gaming", "movies"];
 
 db.exec(`
     CREATE TABLE IF NOT EXISTS trivia_interests (

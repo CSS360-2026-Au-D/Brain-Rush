@@ -10,6 +10,18 @@ describe("Daily sports challenges", function () {
     let getXP;
     let questionBank;
     let temporaryFolder;
+    const originalKey = process.env.OPENAI_API_KEY;
+    const originalFetch = global.fetch;
+
+    beforeEach(function () {
+        delete process.env.OPENAI_API_KEY;
+    });
+
+    afterEach(function () {
+        global.fetch = originalFetch;
+        if (originalKey === undefined) delete process.env.OPENAI_API_KEY;
+        else process.env.OPENAI_API_KEY = originalKey;
+    });
 
     before(function () {
         const projectFolder = process.cwd();
@@ -158,7 +170,7 @@ describe("Daily sports challenges", function () {
 
         assert.match(
             await sendServer("!interest music"),
-            /interest sports.*interest science/
+            /sports, science, gaming, movies/
         );
 
         assert.match(
@@ -190,7 +202,10 @@ describe("Daily sports challenges", function () {
     it("lets a player answer a private challenge without replying to a message", async function () {
         const event = require("../src/events/messageCreate.js").default;
 
-        const client = { user: { id: "99999" } };
+        const client = {
+            user: { id: "99999" },
+            guilds: { fetch: async id => ({ members: { fetch: async () => ({ guild: { id } }) } }) }
+        };
         const publicReplies = [];
         const dmReplies = [];
         const dmMessages = [];
@@ -298,6 +313,90 @@ describe("Daily sports challenges", function () {
         assert.match(leaderboardReply, /Server Leaderboard/);
         assert.ok(leaderboardReply.includes("1. **Smoke Player**"));
         assert.ok(leaderboardReply.includes("(10 XP)"));
+    });
+
+    function mockResponse(questions) {
+        return {
+            ok: true,
+            json: async () => ({
+                status: "completed",
+                output: [{ type: "message", content: [
+                    { type: "output_text", text: JSON.stringify({ questions }) }
+                ] }]
+            })
+        };
+    }
+
+    const sample = Array.from({ length: 5 }, (_, i) => ({
+        question: `Movie question ${i}?`, options: ["A", "B", "C", "D"], correctOptionIndex: i % 4
+    }));
+
+    it("shares a topic request, resumes the saved AI round and grades all five answers", async function () {
+        const { handleTrivia } = require("../src/trivia/handleTrivia");
+        const { dailyStatus } = require("../src/trivia/dailyChallenge");
+        process.env.OPENAI_API_KEY = "dummy";
+        let calls = 0;
+        global.fetch = async (url, options) => {
+            calls++;
+            assert.equal(options.headers.Authorization, "Bearer dummy");
+            assert.match(options.body, /movies/);
+            assert.doesNotMatch(options.body, /private-user|private-server/);
+            return mockResponse(sample);
+        };
+        const server = "private-server";
+        const user = "private-user";
+        const dms = [];
+        const send = content => handleTrivia({
+            content, guild: { id: server }, reply: async () => {},
+            author: { id: user, send: async response => dms.push(response.embeds[0]) }
+        });
+        await send("!interest movies");
+        await Promise.all([send("!daily"), send("!daily")]);
+        assert.equal(calls, 1);
+        assert.match(dms[0].footer.text, /AI-generated/);
+        assert.match(dms[0].description, /Movie question 0/);
+        assert.deepEqual(dms[0], dms[1]);
+        delete process.env.OPENAI_API_KEY;
+        let progress = startDailyChallenge(server, user, "sports");
+        for (let i = 0; i < 5; i++) {
+            assert.equal(progress.question.correctOptionIndex, undefined);
+            const id = progress.question.id;
+            const result = answerDailyQuestion(server, user, id, i === 0 ? 2 : i % 4);
+            assert.equal(result.correct, i !== 0);
+            assert.equal(result.correctAnswer, sample[i].options[i % 4]);
+            assert.throws(() => answerDailyQuestion(server, user, id, i % 4));
+            progress = result.progress;
+        }
+        assert.equal(getXP(server, user), 40);
+        assert.deepEqual(dailyStatus(server, user), { topic: "movies", answered: 5, total: 5 });
+    });
+
+    it("rejects malformed, ambiguous or unsafe question batches", async function () {
+        const { generateQuestions } = require("../src/trivia/aiQuestions");
+        for (const invalid of [
+            sample.slice(1), sample.map(() => sample[0]),
+            ...[{ options: ["A", "B", "C", "a"] }, { correctOptionIndex: 4 },
+                { options: ["A"] }, { question: "@everyone" }].map(change =>
+                [{ ...sample[0], ...change }, ...sample.slice(1)])
+        ]) {
+            global.fetch = async () => mockResponse(invalid);
+            await assert.rejects(generateQuestions("movies", "test"));
+        }
+    });
+
+    it("falls back on missing credentials, rate limits, timeout and malformed output", async function () {
+        const { startPersonalizedChallenge } = require("../src/trivia/dailyChallenge");
+        for (const topic of ["movies", "gaming", "sports", "science"]) {
+            if (topic !== "movies") process.env.OPENAI_API_KEY = "dummy";
+            global.fetch = async () => {
+                if (topic === "sports") throw new Error("timeout");
+                return topic === "gaming" ? { ok: false, status: 429 } : mockResponse([]);
+            };
+            const result = await startPersonalizedChallenge("offline", topic, topic);
+            assert.equal(result.question.topic, topic);
+            assert.equal(result.question.generated, false);
+            assert.equal(result.total, 5);
+        }
     });
 });
 
