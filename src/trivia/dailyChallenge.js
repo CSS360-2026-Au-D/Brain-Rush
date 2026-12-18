@@ -5,7 +5,11 @@ import { questionBank } from "./questionBank.js";
 import { getPreferences, saveInterest } from "./interests.js";
 import { generateQuestions } from "./aiQuestions.js";
 
-const XP_PER_CORRECT = 10;
+const XP_BY_DIFFICULTY = {
+    easy: 5,
+    medium: 7,
+    hard: 10
+};
 
 db.exec(`
     CREATE TABLE IF NOT EXISTS daily_challenges (
@@ -172,10 +176,13 @@ const answerTransaction = db.transaction(
             throw new Error("That question is no longer active.");
         }
 
-        const result = checkAnswer(questionId, optionIndex, questionsFor(state));
+        const questions = questionsFor(state);
+        const result = checkAnswer(questionId, optionIndex, questions);
+        const question = questions.find(item => item.id === questionId);
+        const xpAwarded = result.correct ? XP_BY_DIFFICULTY[question.difficulty] : 0;
 
         const xpResult = result.correct
-            ? awardXP(serverId, userId, XP_PER_CORRECT)
+            ? awardXP(serverId, userId, xpAwarded)
             : null;
 
         db.prepare(`
@@ -186,7 +193,7 @@ const answerTransaction = db.transaction(
 
         return {
             ...result,
-            xpAwarded: result.correct ? XP_PER_CORRECT : 0,
+            xpAwarded,
             xpResult,
             progress: displayProgress(readState(serverId, userId))
         };

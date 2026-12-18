@@ -36,8 +36,9 @@ Topics can be up to 80 characters. Avoid private information, links and mentions
 - Check your Discord DM and type `!answer 1` through `!answer 4` directly. No message reply is required.
 - `!level @user` — view a user's XP and level.
 
-Correct answers earn 10 XP. Incorrect answers earn no XP and do not
-remove existing XP. Both count toward the five-question daily limit.
+Correct answers earn 5 XP on Easy, 7 on Medium, and 10 on Hard. Incorrect
+answers earn no XP and do not remove existing XP. Both count toward the
+five-question daily limit.
 
 Daily challenges reset at midnight UTC. Progress and XP are stored in
 `data/xp.sqlite` and survive bot restarts when that database is preserved.

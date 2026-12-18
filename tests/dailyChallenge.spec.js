@@ -142,15 +142,21 @@ describe("Daily trivia challenges", function () {
         assert.match(prompts[0], /easy difficulty/);
         assert.match(dms[0].footer.text, /Easy/);
         const first = await startDailyChallenge(guild.id, author.id);
-        answerDailyQuestion(guild.id, author.id, first.question.id, correctOption(first.question));
+        const easyAnswer = answerDailyQuestion(guild.id, author.id, first.question.id, correctOption(first.question));
+        assert.equal(easyAnswer.xpAwarded, 5);
+        assert.equal(getXP(guild.id, author.id), 5);
         await click(await menu(), guild.id, author, "Hard");
         assert.match(prompts[1], /hard difficulty/);
         assert.match(dms[1].title, /Question 2\/5/);
         assert.match(dms[1].footer.text, /Hard/);
-        assert.equal(getXP(guild.id, author.id), 10);
+        assert.equal(getXP(guild.id, author.id), 5);
         assert.deepEqual(getPreferences(guild.id, author.id), { topic: "chess", difficulty: "hard" });
         assert.equal(getPreferences("another", author.id).difficulty, "medium");
-        assert.equal((await startDailyChallenge(guild.id, author.id)).question.difficulty, "hard");
+        const second = await startDailyChallenge(guild.id, author.id);
+        assert.equal(second.question.difficulty, "hard");
+        const hardAnswer = answerDailyQuestion(guild.id, author.id, second.question.id, correctOption(second.question));
+        assert.equal(hardAnswer.xpAwarded, 10);
+        assert.equal(getXP(guild.id, author.id), 15);
         assert.equal(prompts.length, 2);
         db.prepare("UPDATE daily_challenges SET day = '2001-01-01' WHERE server_id = ?").run(guild.id);
         await startDailyChallenge(guild.id, author.id);
@@ -163,6 +169,7 @@ describe("Daily trivia challenges", function () {
 
     it("resumes pre-upgrade rounds without generating or replacing questions", async function () {
         const { questionBank } = require("../src/trivia/questionBank");
+        const { saveInterest } = require("../src/trivia/interests");
         const ids = questionBank.slice(0, 5).map(q => q.id);
         db.prepare(`INSERT INTO daily_challenges
             (server_id, user_id, day, question_ids, answered, history)
@@ -171,6 +178,10 @@ describe("Daily trivia challenges", function () {
         const round = await startDailyChallenge("legacy", "player");
         assert.equal(round.question.id, ids[1]);
         assert.equal(round.answered, 1);
+        saveInterest("legacy", "player", "sports", "hard");
+        const result = answerDailyQuestion("legacy", "player", round.question.id, questionBank[1].correctOptionIndex);
+        assert.equal(result.xpAwarded, 5);
+        assert.equal(getXP("legacy", "player"), 5);
     });
 
     it("resumes the same challenge", async function () {
@@ -182,23 +193,26 @@ describe("Daily trivia challenges", function () {
         assert.equal(second.total, 5);
     });
 
-    it("awards 10 XP once and rejects a repeated answer", async function () {
+    it("awards 7 XP once for a stored Medium question and rejects a repeated answer", async function () {
+        const { saveInterest } = require("../src/trivia/interests");
         const first = await startDailyChallenge("server", "correct-user");
+        saveInterest("server", "correct-user", "sports", "easy");
         const option = correctOption(first.question);
 
         const result = answerDailyQuestion(
             "server", "correct-user", first.question.id, option
         );
 
-        assert.equal(result.xpAwarded, 10);
-        assert.equal(getXP("server", "correct-user"), 10);
+        assert.equal(result.xpAwarded, 7);
+        assert.equal(getXP("server", "correct-user"), 7);
         assert.equal(result.progress.answered, 1);
 
         assert.throws(() => answerDailyQuestion(
             "server", "correct-user", first.question.id, option
         ), /no longer active/);
 
-        assert.equal(getXP("server", "correct-user"), 10);
+        assert.equal(getXP("server", "correct-user"), 7);
+        assert.equal((await startDailyChallenge("server", "correct-user")).answered, 1);
     });
 
     it("gives no XP for a wrong answer but counts the question", async function () {
@@ -226,7 +240,7 @@ describe("Daily trivia challenges", function () {
         }
 
         assert.equal(progress.complete, true);
-        assert.equal(getXP("server", "limit-user"), 50);
+        assert.equal(getXP("server", "limit-user"), 35);
         assert.equal(
             (await startDailyChallenge("server", "limit-user")).complete,
             true
@@ -300,7 +314,7 @@ describe("Daily trivia challenges", function () {
         await sendServer("!interest Formula 1");
         const replacement = dmMessages[1].embeds[0];
         assert.match(replacement.title, /Formula 1: Question 2\/5/);
-        assert.equal(getXP("science-server", player.id), 10);
+        assert.equal(getXP("science-server", player.id), 7);
         assert.match(await sendServer("!daily status"), /Formula 1.*1\/5/);
         assert.throws(() => answerDailyQuestion("science-server", player.id, next.progress.question.id, 0), /no longer active/);
         await sendServer("!daily");
@@ -311,7 +325,7 @@ describe("Daily trivia challenges", function () {
             reply: async r => replies.push(r)
         }, client);
         assert.match(dmMessages[3].embeds[0].title, /Formula 1: Question 3\/5/);
-        assert.equal(getXP("science-server", player.id), 10);
+        assert.equal(getXP("science-server", player.id), 7);
     });
 
     it("lets a player answer a private challenge without replying to a message", async function () {
@@ -385,11 +399,11 @@ describe("Daily trivia challenges", function () {
 
         assert.match(
             dmMessages[0].embeds[0].description,
-            /Correct! \+10 XP/
+            /Correct! \+7 XP/
         );
 
         assert.equal(dmReplies.length, 0);
-        assert.equal(getXP("smoke-server", player.id), 10);
+        assert.equal(getXP("smoke-server", player.id), 7);
 
         // Check XP using the existing level command.
         await event.execute({
@@ -398,7 +412,7 @@ describe("Daily trivia challenges", function () {
             mentions: { users: { first: () => player } }
         }, client);
 
-        assert.match(publicReplies[1], /Total XP: 10\b/);
+        assert.match(publicReplies[1], /Total XP: 7\b/);
 
         // Check that the leaderboard still works.
         const leaderboardEvent =
@@ -425,7 +439,7 @@ describe("Daily trivia challenges", function () {
 
         assert.match(leaderboardReply, /Server Leaderboard/);
         assert.ok(leaderboardReply.includes("1. **Smoke Player**"));
-        assert.ok(leaderboardReply.includes("(10 XP)"));
+        assert.ok(leaderboardReply.includes("(7 XP)"));
     });
     it("allows a player to answer a daily challenge using buttons", async function () {
         const messageEvent =
@@ -534,7 +548,7 @@ assert.equal(dmMessages.length, 1);
         // Verify feedback and the next question.
         assert.match(
             updatedPayload.embeds[0].description,
-            /Correct! \+10 XP/
+            /Correct! \+7 XP/
         );
 
         assert.equal(
@@ -543,12 +557,12 @@ assert.equal(dmMessages.length, 1);
         );
 
         assert.equal(updatedPayload.components[0].components.length, 4);
-        assert.equal(getXP(serverId, player.id), 10);
+        assert.equal(getXP(serverId, player.id), 7);
 
         // Try clicking the old button again.
         await interactionEvent.execute(interaction, client);
 
-        assert.equal(getXP(serverId, player.id), 10);
+        assert.equal(getXP(serverId, player.id), 7);
         assert.equal(interactionReplies.length, 1);
 
         // Verify that another player cannot use this player's button.
@@ -559,7 +573,7 @@ assert.equal(dmMessages.length, 1);
 
         await interactionEvent.execute(otherPlayerInteraction, client);
 
-        assert.equal(getXP(serverId, player.id), 10);
+        assert.equal(getXP(serverId, player.id), 7);
         assert.equal(interactionReplies.length, 2);
     });
 
@@ -624,12 +638,12 @@ assert.equal(dmMessages.length, 1);
             assert.throws(() => answerDailyQuestion(server, user, id, choice));
             progress = result.progress;
         }
-        assert.equal(getXP(server, user), 40);
+        assert.equal(getXP(server, user), 28);
         assert.deepEqual(dailyStatus(server, user), { topic: "Japanese street food", answered: 5, total: 5 });
         await send("!interest guitar");
         assert.equal(require("../src/trivia/interests").getInterest(server, user), "guitar");
         assert.equal(dailyStatus(server, user).answered, 5);
-        assert.equal(getXP(server, user), 40);
+        assert.equal(getXP(server, user), 28);
     });
 
     it("keeps the prior quiz on failure and ignores late replies for superseded interests", async function () {
