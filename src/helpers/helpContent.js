@@ -14,6 +14,15 @@ export const helpEmbed = {
                 "`!answer 1`, `!answer 2`, `!answer 3`, or `!answer 4` - Submit your answer in DM."
         },
         {
+            name: "⚔️ Multiplayer Battle",
+            value:
+                "`!battle` - Create a multiplayer trivia battle.\n" +
+                "Join a Battle using the Join button in the lobby.\n" +
+                "Click Ready when you are ready to play.\n" +
+                "The Host can start the game when all players are ready.\n" +
+                "Compete with 2–10 players and earn Battle Points!"
+        },
+        {
             name: "🏆 Progression Commands",
             value:
                 "`!level @user` - Check a player's XP and level.\n" +
@@ -85,9 +94,16 @@ export const howToPlayEmbed = {
             name: "7️⃣ Track Your Progress",
             value:
                 "Use `!level @user` to check a player's progress and `!leaderboard` to compare XP and levels with other server members."
+        },
+        {
+            name: "8️⃣ Play Multiplayer Battle",
+            value:
+                "Use `!battle` to create a Battle lobby. Other members can click Join to participate. All players, including the Host, must click Ready before the Host can start the game. The Host can kick players before the game starts.\n\n" +
+                "Each Battle has five questions with four answer choices and a 15-second time limit per question. The first player to answer correctly earns 10 Battle Points. At the end, a leaderboard shows the final scores.\n\n" +
+                "Battle Points are separate from your regular XP and levels."
         }
     ],
     footer: {
         text: "A new Daily Challenge is available after midnight UTC."
     }
-}
+};
