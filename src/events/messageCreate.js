@@ -7,6 +7,8 @@ import { handleTrivia } from "../trivia/handleTrivia";
 import { awardXP, calculateLevel } from "../xp/xpManager";
 import { getXP } from "../xp/xpStorage";
 import { awardActivityXP } from "../xp/activityXP";
+import { createBattle, getActiveBattle, getBattlePlayers, saveBattleMessageId } from "../trivia/battle.js";
+import { buildBattleLobbyEmbed, buildBattleLobbyComponents } from "../trivia/battlePresentation.js";
 import { handleRanks } from "../xp/handleRanks";
 import { updateMemberRank } from "../xp/rankManager";
 
@@ -27,6 +29,64 @@ const event = {
         }
 
         const parts = message.content.trim().split(/\s+/);
+
+        // !battle - Create a multiplayer Battle lobby.
+        if (parts[0].toLowerCase() === "!battle") {
+            if (!message.guild) {
+                await message.reply("Multiplayer Battle can only be created in a server.");
+                return;
+            }
+
+            if (parts.length !== 1) {
+                await message.reply("Usage: `!battle`");
+                return;
+            }
+
+            const result = await createBattle(
+                message.guild.id,
+                message.channel.id,
+                message.author.id
+            );
+
+            if (!result.ok) {
+                const messages = {
+                    active_battle: "⚔️ There is already an active Battle in this channel.",
+                    daily_limit: "⏳ You have already created a Battle today. You can create another one tomorrow (UTC).",
+                    generation_failed: "❌ I couldn't generate Battle questions right now. Please try again later.",
+                    creation_failed: "❌ The Battle could not be created. Please try again."
+                };
+
+                await message.reply(
+                    messages[result.reason] ?? "❌ Something went wrong while creating the Battle."
+                );
+                return;
+            }
+
+            const battle = getActiveBattle(message.channel.id);
+            const players = getBattlePlayers(result.battleId);
+
+            const lobbyMessage = await message.channel.send({
+                embeds: [buildBattleLobbyEmbed(battle, players)],
+                components: buildBattleLobbyComponents(result.battleId, players, battle.host_id)
+            });
+
+            const savedMessage = saveBattleMessageId(
+                result.battleId,
+                lobbyMessage.id
+            );
+
+            if (!savedMessage) {
+                console.error(
+                    `Could not save Lobby message ID for Battle ${result.battleId}.`
+                );
+            }
+
+            console.log(
+                `Battle ${result.battleId} created in channel ${message.channel.id}. Lobby message: ${lobbyMessage.id}`
+            );
+
+            return;
+        }
 
 
     
@@ -226,6 +286,7 @@ const event = {
         
         // Unknown command handler
         const knownCommands = [
+            "!battle",
             "!daily",
             "!answer",
             "!help",
