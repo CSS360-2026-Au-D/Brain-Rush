@@ -5,12 +5,7 @@ import { getLeaderboard, getXP } from "../xp/xpStorage";
 import { calculateLevel } from "../xp/xpManager";
 import { updateMemberRank } from "../xp/rankManager";
 
-import { answerDailyQuestion } from "../trivia/dailyChallenge.js";
-import {
-    buildQuestionEmbed,
-    buildQuestionComponents
-} from "../trivia/quizPresentation.js";
-import { updateActiveSession } from "../trivia/handleTrivia.js";
+import { submitAnswer } from "../trivia/questionTimer.js";
 
 const event = {
     name: "interactionCreate",
@@ -45,36 +40,9 @@ const event = {
             }
 
             try {
-                const result = answerDailyQuestion(
-                    serverId,
-                    interaction.user.id,
-                    questionId,
-                    Number(optionIndexText)
+                const result = await submitAnswer(
+                    serverId, interaction.user, questionId, Number(optionIndexText), interaction
                 );
-
-                const feedback = result.correct
-                    ? `✅ Correct! +${result.xpAwarded} XP.`
-                    : `❌ Incorrect. The correct answer was: ${result.correctAnswer}.`;
-
-                if (result.progress.complete) {
-                    updateActiveSession(interaction.user.id, null);
-                } else {
-                    updateActiveSession(interaction.user.id, {
-                        serverId,
-                        questionId: result.progress.question.id
-                    });
-                }
-
-                await interaction.update({
-                    embeds: [
-                        buildQuestionEmbed(result.progress, feedback)
-                    ],
-                    components: buildQuestionComponents(
-                        result.progress,
-                        serverId,
-                        interaction.user.id
-                    )
-                });
 
                 if (result.correct && result.xpAwarded > 0) {
                     try {

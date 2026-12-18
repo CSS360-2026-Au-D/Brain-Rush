@@ -31,9 +31,16 @@ Topics can be up to 80 characters. Avoid private information, links and mentions
 - `!interest ancient Egyptian mythology` opens a difficulty menu for five minutes. Only you can click it. Your selection saves the topic and difficulty for this server.
 - `!daily` starts today's five-question challenge in your saved topic. New players default to sports at Medium.
 - `!daily Formula 1` chooses a topic for a new challenge without changing your preference.
-- `!daily status` shows the active topic and number answered without consuming an attempt.
+- `!daily status` shows the active topic and number completed, including timeouts.
 - Use `!interest <topic>` mid-quiz to change topic or difficulty for the remaining questions. Answered questions and XP stay intact. After five answers, the change applies tomorrow.
-- Check your Discord DM and type `!answer 1` through `!answer 4` directly. No message reply is required.
+- Click an answer button in your DM or type `!answer 1` through `!answer 4` for the most recently opened quiz. No message reply is required.
+
+Each question gives you **25 seconds** from delivery. Each segment of the shrinking
+bar represents one second. If Discord delays an update, check the relative
+expiration time. Reopening the quiz or restarting the bot does not reset the clock.
+At **Time's up!**, the buttons are disabled, the question counts toward your five,
+and you earn no XP. Use `!daily` in the same server to continue. The next clock
+starts only when the next question appears.
 - `!level @user` — view a user's XP and level.
 
 Correct answers earn 5 XP on Easy, 7 on Medium, and 10 on Hard. Incorrect

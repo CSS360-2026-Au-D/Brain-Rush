@@ -1,7 +1,7 @@
 import {
     startDailyChallenge,
     dailyStatus,
-    answerDailyQuestion
+    QUESTION_SECONDS
 } from "./dailyChallenge.js";
 
 import { randomUUID } from "node:crypto";
@@ -15,22 +15,7 @@ import { difficulties, validTopic } from "./interests.js";
 import { updateMemberRank } from "../xp/rankManager";
 import { calculateLevel } from "../xp/xpManager";
 import { getXP } from "../xp/xpStorage";
-import {
-    buildQuestionEmbed,
-    buildQuestionComponents
-} from "./quizPresentation.js";
-
-// Store each user's active DM quiz session.
-const activeSessions = new Map();
-
-// Keep button answers and text answers synchronized.
-export function updateActiveSession(userId, session) {
-    if (session) {
-        activeSessions.set(userId, session);
-    } else {
-        activeSessions.delete(userId);
-    }
-}
+import { activeSession, presentQuestion, submitAnswer } from "./questionTimer.js";
 
 const choices = new Map();
 
@@ -123,7 +108,7 @@ async function deliverQuiz(serverId, author, topic, options) {
     }
 
     if (options.changeInterest && progress?.complete) {
-        return "Saved for tomorrow. You've answered all five questions today.";
+        return "Saved for tomorrow. You've completed all five questions today.";
     }
 
     if (!progress) {
@@ -133,28 +118,12 @@ async function deliverQuiz(serverId, author, topic, options) {
     }
 
     try {
-        await author.send({
-            embeds: [buildQuestionEmbed(progress)],
-            components: buildQuestionComponents(
-                progress,
-                serverId,
-                author.id
-            )
-        });
+        await presentQuestion(serverId, author, progress, data => author.send(data));
     } catch (error) {
         if (error.code === 50007) {
             return "Enable direct messages from server members, then use `!daily` to resume.";
         }
         throw error;
-    }
-
-    if (progress.complete) {
-        activeSessions.delete(author.id);
-    } else {
-        activeSessions.set(author.id, {
-            serverId,
-            questionId: progress.question.id
-        });
     }
 
     return options.changeInterest
@@ -192,7 +161,7 @@ export async function handleTrivia(message, client) {
 
                 await message.reply(
                     status
-                        ? `Today's ${status.topic} challenge: ${status.answered}/${status.total} answered.`
+                        ? `Today's ${status.topic} challenge: ${status.answered}/${status.total} completed.`
                         : "No challenge started today. Use `!daily` to begin."
                 );
 
@@ -256,7 +225,7 @@ export async function handleTrivia(message, client) {
         }
 
         // Find this user's active challenge.
-        const session = activeSessions.get(message.author.id);
+        const session = activeSession(message.author.id);
 
         if (!session) {
             await message.reply(
@@ -265,39 +234,16 @@ export async function handleTrivia(message, client) {
             return true;
         }
 
-        // Submit the answer using the existing validation and XP logic.
-        const result = answerDailyQuestion(
-            session.serverId,
-            message.author.id,
-            session.questionId,
-            Number(parts[1]) - 1
-        );
-
-        const feedback = result.correct
-            ? `✅ Correct! +${result.xpAwarded} XP.`
-            : `❌ Incorrect. The correct answer was: ${result.correctAnswer}.`;
-
-        // Send a new DM message with feedback and the next question.
-        await message.channel.send({
-            embeds: [
-                buildQuestionEmbed(result.progress, feedback)
-            ],
-            components: buildQuestionComponents(
-                result.progress,
-                session.serverId,
-                message.author.id
-            )
-        });
-
-        // Update or end the active session.
-        if (result.progress.complete) {
-            activeSessions.delete(message.author.id);
-        } else {
-            activeSessions.set(message.author.id, {
-                serverId: session.serverId,
-                questionId: result.progress.question.id
-            });
+        // A delayed text event must not answer a newly displayed question.
+        if (message.createdTimestamp < session.progress.deadline - QUESTION_SECONDS * 1000) {
+            await message.reply("That question is no longer active.");
+            return true;
         }
+
+        const result = await submitAnswer(
+            session.serverId, message.author, session.progress.question.id,
+            Number(parts[1]) - 1, null, message.channel
+        );
 
         // Check for rank advancement after a correct answer.
         if (result.correct && result.xpAwarded > 0) {

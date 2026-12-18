@@ -8,7 +8,7 @@ export const helpEmbed = {
             name: "🎮 Daily Challenge Commands",
             value:
                 "`!interest <topic>` - Pick Easy, Medium or Hard and get a question by DM.\n" +
-                "`!daily` - Start today's five-question challenge based on your saved interest.\n" +
+                "`!daily` - Start or continue after a 25-second timeout.\n" +
                 "`!daily <topic>` - Override your interest for a new round.\n" +
                 "`!daily status` - Check your daily challenge progress.\n" +
                 "`!answer 1`, `!answer 2`, `!answer 3`, or `!answer 4` - Submit your answer in DM."
@@ -64,12 +64,12 @@ export const howToPlayEmbed = {
         {
             name: "3️⃣ Answer the Questions",
             value:
-                "Reply in DM with `!answer 1`, `!answer 2`, `!answer 3`, or `!answer 4` to submit your answer."
+                "Click a DM button or type `!answer 1` through `!answer 4` within 25 seconds. Watch the shrinking bar or expiration timestamp. Reopening does not reset the timer."
         },
         {
             name: "4️⃣ Check Your Progress",
             value:
-                "Use `!daily status` to see how many questions you have answered today."
+                "Time's up? Buttons turn off and the question counts for zero XP. Use `!daily` in your server to continue or `!daily status` to check progress."
         },
         {
             name: "5️⃣ Earn XP and Level Up",

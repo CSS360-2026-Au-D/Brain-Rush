@@ -8,7 +8,9 @@ As a player, I want five daily questions about my saved interest so I can
 practice a topic I enjoy and earn XP without choosing it every day.
 
 - Save a free-form topic per server. Gemini generates a new quiz for each player. Use `!interest <topic>` and choose Easy, Medium or Hard to switch topic or difficulty without resetting XP or the daily limit. Override the topic for a new round with `!daily <topic>`.
-- Show five questions in DMs with four distinct choices and one recorded answer per question. Label the source in the footer.
+- Show five questions in DMs with four distinct choices and at most one answer per question. Label the source in the footer.
+- Allow 25 seconds from delivery. A shrinking bar and seconds counter show time left, with a Discord relative timestamp if edits lag. Resuming or restarting keeps the deadline.
+- At **Time's up!**, disable answers and count the question for zero XP. Use `!daily` in the server to present the next question and start its clock.
 - Award XP once per correct answer: 5 for Easy, 7 for Medium, and 10 for Hard. Keep the same questions, answer key and progress on resume.
 - Keep the daily attempt available and offer a retry if the key is absent, the request times out or the response fails validation.
 
