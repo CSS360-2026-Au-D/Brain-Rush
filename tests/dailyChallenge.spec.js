@@ -3,13 +3,25 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 
-describe("Daily sports challenges", function () {
+describe("Daily trivia challenges", function () {
     let db;
     let startDailyChallenge;
     let answerDailyQuestion;
     let getXP;
-    let questionBank;
     let temporaryFolder;
+    const originalKey = process.env.GEMINI_API_KEY;
+    const originalFetch = global.fetch;
+
+    beforeEach(function () {
+        process.env.GEMINI_API_KEY = "dummy";
+        global.fetch = async () => mockResponse(sample);
+    });
+
+    afterEach(function () {
+        global.fetch = originalFetch;
+        if (originalKey === undefined) delete process.env.GEMINI_API_KEY;
+        else process.env.GEMINI_API_KEY = originalKey;
+    });
 
     before(function () {
         const projectFolder = process.cwd();
@@ -29,9 +41,6 @@ describe("Daily sports challenges", function () {
                 path.join(projectFolder, "src/trivia/dailyChallenge.js")
             ));
 
-            ({ questionBank } = require(
-                path.join(projectFolder, "src/trivia/questionBank.js")
-            ));
         } finally {
             process.chdir(projectFolder);
         }
@@ -44,23 +53,131 @@ describe("Daily sports challenges", function () {
         }
     });
 
-    function correctOption(questionId) {
-        return questionBank.find(q => q.id === questionId)
-            .correctOptionIndex;
+    async function click(menu, guildId, user, level = "Medium") {
+        const buttons = menu.components[0].toJSON().components;
+        assert.deepEqual(buttons.map(b => b.label), ["Easy", "Medium", "Hard"]);
+        const event = require("../src/events/interactionCreate.js").default;
+        let result;
+        await event.execute({
+            isButton: () => true, guildId, user,
+            customId: buttons.find(b => b.label === level).custom_id,
+            update: async data => assert.deepEqual(data.components, []),
+            editReply: async data => { result = data; },
+            reply: async data => { result = data; }
+        });
+        return result;
     }
 
-    it("resumes the same challenge", function () {
-        const first = startDailyChallenge("server", "resume-user");
-        const second = startDailyChallenge("server", "resume-user");
+    it("parses a Discord button packet and acknowledges it before contacting Gemini", async function () {
+        const { Client, Events, InteractionResponseType } = require("discord.js");
+        const { handleTrivia } = require("../src/trivia/handleTrivia");
+        const event = require("../src/events/interactionCreate.js").default;
+        const client = new Client({ intents: [] });
+        try {
+            const user = { id: "111111111111111111", username: "Tester" };
+            const guild = { id: "222222222222222222" };
+            const channel = { id: "333333333333333333", guild_id: guild.id, type: 0 };
+            let menu, button, dm;
+            await handleTrivia({ content: "!interest chess", author: user, guild,
+                reply: async data => { menu = data; } });
+            const row = menu.components[0].toJSON();
+            client.once(Events.InteractionCreate, value => { button = value; });
+            // Exercise the library's gateway parser with a plain channel object.
+            client.actions.InteractionCreate.handle({
+                type: 3, id: "444444444444444444", application_id: "555555555555555555",
+                version: 1, token: "test", entitlements: [], guild_id: guild.id,
+                authorizing_integration_owners: { 0: guild.id },
+                channel, channel_id: channel.id, member: { user, permissions: "0" },
+                message: { id: "666666666666666666", channel_id: channel.id, components: [row] },
+                data: { component_type: 2, custom_id: row.components[2].custom_id }
+            });
+            assert.ok(button.isButton());
+            const order = [];
+            client.rest.post = async (_, options) => order.push(options.body.type);
+            global.fetch = async () => { order.push("Gemini"); return mockResponse(sample); };
+            button.user.send = async data => { dm = data; };
+            button.editReply = async () => order.push("done");
+            await event.execute(button);
+            assert.deepEqual(order, [InteractionResponseType.UpdateMessage, "Gemini", "done"]);
+            assert.match(dm.embeds[0].footer.text, /Hard/);
+        } finally {
+            await client.destroy();
+        }
+    });
+
+    it("protects buttons and applies difficulty to generation, resume and the next day", async function () {
+        const { MessageFlags } = require("discord.js");
+        const { handleTrivia } = require("../src/trivia/handleTrivia");
+        const { getPreferences } = require("../src/trivia/interests");
+        const guild = { id: "levels" };
+        const dms = [], prompts = [];
+        const author = { id: "learner", send: async m => dms.push(m.embeds[0]) };
+        global.fetch = async (_, options) => {
+            prompts.push(JSON.parse(options.body).systemInstruction.parts[0].text);
+            return mockResponse(sample);
+        };
+        async function menu() {
+            let response;
+            await handleTrivia({ content: "!interest chess", guild, author, reply: async m => { response = m; } });
+            return response;
+        }
+        const old = await menu();
+        const current = await menu();
+        assert.equal((await click(old, guild.id, author)).flags, MessageFlags.Ephemeral);
+        assert.equal((await click(current, guild.id, { id: "other" })).flags, MessageFlags.Ephemeral);
+        assert.equal(prompts.length, 0);
+        let reminder;
+        await handleTrivia({ content: "!daily", guild, author, reply: async m => { reminder = m; } });
+        assert.match(reminder, /choose a difficulty/i);
+        assert.equal(prompts.length, 0);
+        await click(current, guild.id, author, "Easy");
+        assert.equal((await click(current, guild.id, author)).flags, MessageFlags.Ephemeral);
+        assert.match(prompts[0], /easy difficulty/);
+        assert.match(dms[0].footer.text, /Easy/);
+        const first = await startDailyChallenge(guild.id, author.id);
+        answerDailyQuestion(guild.id, author.id, first.question.id, correctOption(first.question));
+        await click(await menu(), guild.id, author, "Hard");
+        assert.match(prompts[1], /hard difficulty/);
+        assert.match(dms[1].title, /Question 2\/5/);
+        assert.match(dms[1].footer.text, /Hard/);
+        assert.equal(getXP(guild.id, author.id), 10);
+        assert.deepEqual(getPreferences(guild.id, author.id), { topic: "chess", difficulty: "hard" });
+        assert.equal(getPreferences("another", author.id).difficulty, "medium");
+        assert.equal((await startDailyChallenge(guild.id, author.id)).question.difficulty, "hard");
+        assert.equal(prompts.length, 2);
+        db.prepare("UPDATE daily_challenges SET day = '2001-01-01' WHERE server_id = ?").run(guild.id);
+        await startDailyChallenge(guild.id, author.id);
+        assert.match(prompts[2], /hard difficulty/);
+    });
+
+    function correctOption(question) {
+        return question.options.findIndex(option => option.startsWith("Answer "));
+    }
+
+    it("resumes pre-upgrade rounds without generating or replacing questions", async function () {
+        const { questionBank } = require("../src/trivia/questionBank");
+        const ids = questionBank.slice(0, 5).map(q => q.id);
+        db.prepare(`INSERT INTO daily_challenges
+            (server_id, user_id, day, question_ids, answered, history)
+            VALUES ('legacy', 'player', date('now'), ?, 1, '[]')`).run(JSON.stringify(ids));
+        delete process.env.GEMINI_API_KEY;
+        const round = await startDailyChallenge("legacy", "player");
+        assert.equal(round.question.id, ids[1]);
+        assert.equal(round.answered, 1);
+    });
+
+    it("resumes the same challenge", async function () {
+        const first = await startDailyChallenge("server", "resume-user");
+        const second = await startDailyChallenge("server", "resume-user");
 
         assert.equal(first.question.id, second.question.id);
         assert.equal(second.answered, 0);
         assert.equal(second.total, 5);
     });
 
-    it("awards 10 XP once and rejects a repeated answer", function () {
-        const first = startDailyChallenge("server", "correct-user");
-        const option = correctOption(first.question.id);
+    it("awards 10 XP once and rejects a repeated answer", async function () {
+        const first = await startDailyChallenge("server", "correct-user");
+        const option = correctOption(first.question);
 
         const result = answerDailyQuestion(
             "server", "correct-user", first.question.id, option
@@ -77,9 +194,9 @@ describe("Daily sports challenges", function () {
         assert.equal(getXP("server", "correct-user"), 10);
     });
 
-    it("gives no XP for a wrong answer but counts the question", function () {
-        const first = startDailyChallenge("server", "wrong-user");
-        const wrongOption = (correctOption(first.question.id) + 1) % 4;
+    it("gives no XP for a wrong answer but counts the question", async function () {
+        const first = await startDailyChallenge("server", "wrong-user");
+        const wrongOption = (correctOption(first.question) + 1) % 4;
 
         const result = answerDailyQuestion(
             "server", "wrong-user", first.question.id, wrongOption
@@ -91,20 +208,20 @@ describe("Daily sports challenges", function () {
         assert.equal(result.progress.answered, 1);
     });
 
-    it("stops after five questions, even when started again", function () {
-        let progress = startDailyChallenge("server", "limit-user");
+    it("stops after five questions, even when started again", async function () {
+        let progress = await startDailyChallenge("server", "limit-user");
 
         for (let i = 0; i < 5; i++) {
             const id = progress.question.id;
             progress = answerDailyQuestion(
-                "server", "limit-user", id, correctOption(id)
+                "server", "limit-user", id, correctOption(progress.question)
             ).progress;
         }
 
         assert.equal(progress.complete, true);
         assert.equal(getXP("server", "limit-user"), 50);
         assert.equal(
-            startDailyChallenge("server", "limit-user").complete,
+            (await startDailyChallenge("server", "limit-user")).complete,
             true
         );
 
@@ -113,14 +230,14 @@ describe("Daily sports challenges", function () {
         ), /finished/);
     });
 
-    it("keeps different users and servers separate", function () {
+    it("keeps different users and servers separate", async function () {
         assert.equal(
-            startDailyChallenge("server", "another-user").answered,
+            (await startDailyChallenge("server", "another-user")).answered,
             0
         );
 
         assert.equal(
-            startDailyChallenge("another-server", "correct-user").answered,
+            (await startDailyChallenge("another-server", "correct-user")).answered,
             0
         );
 
@@ -148,25 +265,19 @@ describe("Daily sports challenges", function () {
                 reply: async response => replies.push(response)
             }, client);
 
-            return replies.pop();
+            const response = replies.pop();
+            return response?.components ? click(response, "science-server", player) : response;
         }
 
         assert.match(
-            await sendServer("!interest science"),
+            (await sendServer("!interest science")).content,
             /Saved science/
         );
 
         assert.match(
-            await sendServer("!interest music"),
-            /interest sports.*interest science/
+            await sendServer("!interest @everyone"),
+            /without mentions/
         );
-
-        assert.match(
-            await sendServer("!daily status"),
-            /No challenge started/
-        );
-
-        await sendServer("!daily");
 
         const firstPrompt = dmMessages[0].embeds[0];
 
@@ -177,20 +288,32 @@ describe("Daily sports challenges", function () {
             /science.*0\/5/
         );
 
-        // Changing interest should not replace an existing challenge.
-        await sendServer("!interest sports");
+        const first = await startDailyChallenge("science-server", player.id);
+        const next = answerDailyQuestion("science-server", player.id, first.question.id, correctOption(first.question));
+        await sendServer("!interest Formula 1");
+        const replacement = dmMessages[1].embeds[0];
+        assert.match(replacement.title, /Formula 1: Question 2\/5/);
+        assert.equal(getXP("science-server", player.id), 10);
+        assert.match(await sendServer("!daily status"), /Formula 1.*1\/5/);
+        assert.throws(() => answerDailyQuestion("science-server", player.id, next.progress.question.id, 0), /no longer active/);
         await sendServer("!daily");
-
-        const resumedPrompt = dmMessages[1].embeds[0];
-
-        assert.equal(resumedPrompt.title, firstPrompt.title);
-        assert.match(resumedPrompt.title, /Science/);
+        assert.deepEqual(dmMessages[2].embeds[0], replacement);
+        await event.execute({
+            content: "!answer " + (replacement.description.match(/(\d)\. B\n/)[1]),
+            author: player, channel: { send: async m => dmMessages.push(m) },
+            reply: async r => replies.push(r)
+        }, client);
+        assert.match(dmMessages[3].embeds[0].title, /Formula 1: Question 3\/5/);
+        assert.equal(getXP("science-server", player.id), 10);
     });
 
     it("lets a player answer a private challenge without replying to a message", async function () {
         const event = require("../src/events/messageCreate.js").default;
 
-        const client = { user: { id: "99999" } };
+        const client = {
+            user: { id: "99999" },
+            guilds: { fetch: async id => ({ members: { fetch: async () => ({ guild: { id } }) } }) }
+        };
         const publicReplies = [];
         const dmReplies = [];
         const dmMessages = [];
@@ -219,12 +342,10 @@ describe("Daily sports challenges", function () {
 
         await event.execute(message, client);
 
-        assert.equal(
-            publicReplies[0].content,
-            "Check your DM for your daily challenge!"
-        );
+        const selected = await click(publicReplies[0], message.guild.id, player);
+        assert.match(selected.content, /Medium.*Check your DM for your daily challenge!/);
 
-        const firstProgress = startDailyChallenge(
+        const firstProgress = await startDailyChallenge(
             "smoke-server",
             player.id
         );
@@ -232,7 +353,7 @@ describe("Daily sports challenges", function () {
         assert.equal(firstProgress.answered, 0);
 
         const answerNumber =
-            correctOption(firstProgress.question.id) + 1;
+            correctOption(firstProgress.question) + 1;
 
         await event.execute({
             content: `!answer ${answerNumber}`,
@@ -299,5 +420,161 @@ describe("Daily sports challenges", function () {
         assert.ok(leaderboardReply.includes("1. **Smoke Player**"));
         assert.ok(leaderboardReply.includes("(10 XP)"));
     });
-});
 
+    function mockResponse(questions) {
+        return {
+            ok: true,
+            json: async () => ({
+                candidates: [{
+                    finishReason: "STOP",
+                    content: { parts: [{ text: JSON.stringify({ questions }) }] }
+                }]
+            })
+        };
+    }
+
+    const sample = Array.from({ length: 5 }, (_, i) => ({
+        question: `Movie question ${i}?`, answer: `Answer ${i}`, distractors: ["A", "B", "C"]
+    }));
+
+    it("coalesces duplicate requests from one player, resumes the saved AI round and grades all five answers", async function () {
+        const { handleTrivia } = require("../src/trivia/handleTrivia");
+        const { dailyStatus } = require("../src/trivia/dailyChallenge");
+        process.env.GEMINI_API_KEY = "dummy";
+        let calls = 0;
+        global.fetch = async (url, options) => {
+            calls++;
+            assert.match(url, /^https:\/\/generativelanguage\.googleapis\.com\/v1beta\/models\/[^/]+:generateContent$/);
+            assert.equal(options.headers["x-goog-api-key"], "dummy");
+            assert.doesNotMatch(url + options.body, /dummy/);
+            const config = JSON.parse(options.body).generationConfig;
+            assert.equal(config.responseMimeType, "application/json");
+            assert.equal(config.responseJsonSchema.properties.questions.minItems, 5);
+            const body = JSON.parse(options.body);
+            assert.deepEqual(JSON.parse(body.contents[0].parts[0].text), { topic: "Japanese street food" });
+            assert.doesNotMatch(JSON.stringify(body.systemInstruction), /Japanese street food/);
+            assert.doesNotMatch(options.body, /private-user|private-server/);
+            return mockResponse(sample);
+        };
+        const server = "private-server";
+        const user = "private-user";
+        const dms = [];
+        const author = { id: user, send: async response => dms.push(response.embeds[0]) };
+        const send = content => handleTrivia({
+            content, guild: { id: server }, author,
+            reply: async response => response.components && click(response, server, author)
+        });
+        await send("!interest Japanese   street food");
+        await Promise.all([send("!daily"), send("!daily")]);
+        assert.equal(calls, 1);
+        assert.match(dms[0].footer.text, /AI-generated/);
+        assert.match(dms[0].description, /Movie question 0/);
+        assert.deepEqual(dms[0], dms[1]);
+        delete process.env.GEMINI_API_KEY;
+        let progress = await startDailyChallenge(server, user, "sports");
+        for (let i = 0; i < 5; i++) {
+            assert.equal(progress.question.correctOptionIndex, undefined);
+            const id = progress.question.id;
+            const choice = progress.question.options.indexOf(i === 0 ? "B" : sample[i].answer);
+            const result = answerDailyQuestion(server, user, id, choice);
+            assert.equal(result.correct, i !== 0);
+            assert.equal(result.correctAnswer, sample[i].answer);
+            assert.throws(() => answerDailyQuestion(server, user, id, choice));
+            progress = result.progress;
+        }
+        assert.equal(getXP(server, user), 40);
+        assert.deepEqual(dailyStatus(server, user), { topic: "Japanese street food", answered: 5, total: 5 });
+        await send("!interest guitar");
+        assert.equal(require("../src/trivia/interests").getInterest(server, user), "guitar");
+        assert.equal(dailyStatus(server, user).answered, 5);
+        assert.equal(getXP(server, user), 40);
+    });
+
+    it("keeps the prior quiz on failure and ignores late replies for superseded interests", async function () {
+        const { getInterest } = require("../src/trivia/interests");
+        const change = topic => startDailyChallenge("switch", "user", topic, { changeInterest: true });
+        const original = await change("cricket");
+        global.fetch = async () => ({ ok: false, status: 429 });
+        assert.equal(await change("running"), null);
+        assert.equal(getInterest("switch", "user"), "cricket");
+        assert.deepEqual(await startDailyChallenge("switch", "user"), original);
+        let finish;
+        global.fetch = () => new Promise(resolve => { finish = resolve; });
+        const slow = change("baseball");
+        global.fetch = async () => mockResponse(sample);
+        const latest = await change("swimming");
+        finish(mockResponse(sample));
+        assert.equal(await slow, undefined);
+        assert.equal(getInterest("switch", "user"), "swimming");
+        assert.deepEqual(await startDailyChallenge("switch", "user"), latest);
+    });
+
+    it("rejects malformed, ambiguous or unsafe question batches", async function () {
+        const { generateQuestions } = require("../src/trivia/aiQuestions");
+        for (const invalid of [
+            sample.slice(1), sample.map(() => sample[0]),
+            ...[{ distractors: ["A", "B", "a"] }, { answer: " b " }, { answer: "" },
+                { distractors: ["A"] }, { question: "@everyone" }].map(change =>
+                [{ ...sample[0], ...change }, ...sample.slice(1)])
+        ]) {
+            global.fetch = async () => mockResponse(invalid);
+            await assert.rejects(generateQuestions("movies", "test"));
+        }
+    });
+
+    it("rejects blocked, truncated and invalid Gemini output", async function () {
+        const { generateQuestions } = require("../src/trivia/aiQuestions");
+        for (const body of [
+            { promptFeedback: { blockReason: "SAFETY" } },
+            { candidates: [{ finishReason: "MAX_TOKENS" }] },
+            { candidates: [{ finishReason: "STOP", content: { parts: [{ text: "{" }] } }] }
+        ]) {
+            global.fetch = async () => ({ ok: true, json: async () => body });
+            await assert.rejects(generateQuestions("science", "test"));
+        }
+    });
+
+    it("never starts a prewritten quiz when generation fails", async function () {
+        const { dailyStatus } = require("../src/trivia/dailyChallenge");
+        delete process.env.GEMINI_API_KEY;
+        for (const topic of ["movies", "gaming", "sports", "science"]) {
+            if (topic !== "movies") process.env.GEMINI_API_KEY = "dummy";
+            global.fetch = async () => {
+                if (topic === "sports") throw new Error("timeout");
+                return topic === "gaming" ? { ok: false, status: 429 } : mockResponse([]);
+            };
+            assert.equal(await startDailyChallenge("offline", topic, topic), null);
+            assert.equal(dailyStatus("offline", topic), null);
+        }
+    });
+
+    it("supports one-off custom topics, retries and separate generation per player", async function () {
+        const { handleTrivia } = require("../src/trivia/handleTrivia");
+        const { getInterest } = require("../src/trivia/interests");
+        const replies = [], prompts = [], requests = [];
+        global.fetch = async (_, options) => {
+            requests.push(JSON.parse(JSON.parse(options.body).contents[0].parts[0].text).topic);
+            return requests.length === 1 ? { ok: false, status: 429 } : mockResponse(sample);
+        };
+        const send = (content, id = "custom") => {
+            const author = { id, send: async response => prompts.push(response.embeds[0]) };
+            return handleTrivia({
+                content, guild: { id: "custom-server" }, author,
+                reply: async value => replies.push(value.components
+                    ? (await click(value, "custom-server", author)).content : value)
+            });
+        };
+        require("../src/trivia/interests").saveInterest("custom-server", "custom", "Ancient Rome");
+        await send("!daily https://example.com");
+        await send("!daily " + "a".repeat(81));
+        assert.equal(requests.length, 0);
+        await send("!daily Formula 1");
+        assert.match(replies.at(-1), /attempt is still available/);
+        assert.equal(prompts.length, 0);
+        await send("!daily Formula 1");
+        await send("!daily Formula 1", "other");
+        assert.deepEqual(requests, Array(3).fill("Formula 1"));
+        assert.match(prompts[0].title, /Formula 1/);
+        assert.equal(getInterest("custom-server", "custom"), "Ancient Rome");
+    });
+});

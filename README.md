@@ -4,20 +4,35 @@
 
 BrainRush is a Discord leveling bot that rewards community engagement, daily question answering, and participation with XP, levels, and server-based rewards.
 
-## Version 2.0 daily challenges
+## Version 2.1 daily challenges
 
-Choose from 15 sports questions or 10 science questions. Both topics use
-curated multiple-choice questions.
+Type `!interest Japanese street food` and click **Easy**, **Medium** or **Hard** to get your first question by DM. See [release notes](RELEASE-2.1.md).
+
+### Gemini setup
+
+Use Node 22 and run `npm ci`. For local play, copy `.env-sample` to `.env`
+if needed, set the Discord `TOKEN` and add `GEMINI_API_KEY` from the
+[API keys page](https://aistudio.google.com/api-keys). Restart with `npm start`.
+In production, inject these values as runtime secrets. Never paste keys
+into Discord, screenshots, source files or container build arguments.
+
+The default `GEMINI_MODEL` is `gemini-3.1-flash-lite`. The bot sends the selected
+topic and fixed instructions to the Google Gemini API. No player IDs,
+server names, answers or chat history are sent. Use a free-tier project for free usage within quota. Paid projects may incur charges.
+Each new round and mid-round topic change uses a Gemini request. A busy server can reach its quota.
+Resuming a saved round uses no request. If generation fails, the bot invites
+the player to retry without counting an attempt or substituting a prepared quiz.
+Topics can be up to 80 characters. Avoid private information, links and mentions.
 
 ### Commands
 
 - `!help` displays available commands and help information.
 - `!howtoplay` explains how to play Brain-Rush and how to earn XP through trivia challenges.
-- `!interest science` or `!interest sports` saves your preference for this server.
-- `!daily` starts today's five-question challenge in your saved topic. Sports is the default.
-- `!daily sports` or `!daily science` chooses a topic for a new challenge.
+- `!interest ancient Egyptian mythology` opens a difficulty menu for five minutes. Only you can click it. Your selection saves the topic and difficulty for this server.
+- `!daily` starts today's five-question challenge in your saved topic. New players default to sports at Medium.
+- `!daily Formula 1` chooses a topic for a new challenge without changing your preference.
 - `!daily status` shows the active topic and number answered without consuming an attempt.
-- Once started, today's challenge always resumes in its original topic.
+- Use `!interest <topic>` mid-quiz to change topic or difficulty for the remaining questions. Answered questions and XP stay intact. After five answers, the change applies tomorrow.
 - Check your Discord DM and type `!answer 1` through `!answer 4` directly. No message reply is required.
 - `!level @user` — view a user's XP and level.
 
@@ -28,8 +43,9 @@ Daily challenges reset at midnight UTC. Progress and XP are stored in
 `data/xp.sqlite` and survive bot restarts when that database is preserved.
 Deployment must retain the data folder across restarts and updates.
 
-Questions do not repeat until the selected topic's question bank is
-exhausted. Previously answered question messages cannot award XP again.
+The old question bank remains available for rounds started before the upgrade.
+Generated questions can repeat across days and may contain factual errors.
+Previously answered question IDs cannot award XP again.
 
 ## XP and Leveling
 

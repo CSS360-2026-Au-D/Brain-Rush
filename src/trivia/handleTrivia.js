@@ -5,7 +5,9 @@ import {
     answerDailyQuestion
 } from "./dailyChallenge.js";
 
-import { saveInterest, topics } from "./interests.js";
+import { randomUUID } from "node:crypto";
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } from "discord.js";
+import { difficulties, validTopic } from "./interests.js";
 import { updateMemberRank } from "../xp/rankManager";
 import { calculateLevel } from "../xp/xpManager";
 import { getXP } from "../xp/xpStorage";
@@ -41,8 +43,75 @@ function buildQuestionEmbed(progress, feedback = "") {
             `${question.question}\n\n${choices}\n\n` +
             "**Simply type** `!answer 1`, `!answer 2`, " +
             "`!answer 3`, or `!answer 4` in this DM.",
-        color: 0x5865F2
+        color: 0x5865F2,
+        footer: { text: question.generated ? `AI-generated trivia • ${label(question.difficulty)}` : "Brain-Rush question bank" }
     };
+}
+
+const choices = new Map();
+const label = value => value.charAt(0).toUpperCase() + value.slice(1);
+
+async function offerDifficulty(message, topic, changeInterest) {
+    const key = `${message.guild.id}:${message.author.id}`;
+    const id = randomUUID();
+    const styles = { easy: ButtonStyle.Success, medium: ButtonStyle.Primary, hard: ButtonStyle.Danger };
+    const row = new ActionRowBuilder().addComponents(difficulties.map(level =>
+        new ButtonBuilder().setCustomId(`quiz:${id}:${level}`).setLabel(label(level)).setStyle(styles[level])
+    ));
+    choices.set(key, { id, topic, changeInterest });
+    setTimeout(() => {
+        if (choices.get(key)?.id === id) choices.delete(key);
+    }, 5 * 60 * 1000).unref();
+    await message.reply({
+        content: `Choose a difficulty for **${topic}**. Choose within 5 minutes.`,
+        components: [row],
+        allowedMentions: { repliedUser: false }
+    });
+}
+
+export async function handleDifficulty(interaction) {
+    const [, id, difficulty] = interaction.customId.split(":");
+    const key = `${interaction.guildId}:${interaction.user.id}`;
+    const choice = choices.get(key);
+    if (!choice || choice.id !== id || !difficulties.includes(difficulty)) {
+        return interaction.reply({
+            content: "This choice expired or belongs to another player. Use \`!interest <topic>\` for your own buttons.",
+            flags: MessageFlags.Ephemeral
+        });
+    }
+    // Consume before awaiting Discord so a double click cannot start a second request.
+    choices.delete(key);
+    const { topic, changeInterest } = choice;
+    await interaction.update({ content: `${topic} • ${label(difficulty)} — Preparing your quiz…`, components: [] });
+    const result = await deliverQuiz(interaction.guildId, interaction.user, topic, { changeInterest, difficulty });
+    await interaction.editReply({ content: `${topic} • ${label(difficulty)} — ${result}`, components: [] });
+}
+
+async function deliverQuiz(serverId, author, topic, options) {
+    const progress = await startDailyChallenge(serverId, author.id, topic, options);
+    if (progress === undefined) return "A newer topic or difficulty was selected.";
+    if (options.changeInterest && progress?.complete) {
+        return "Saved for tomorrow. You've answered all five questions today.";
+    }
+    if (!progress) {
+        return options.changeInterest
+            ? "I couldn't generate that quiz. Your progress and preferences are unchanged. Retry with \`!interest <topic>\`."
+            : "I couldn't generate a quiz for that topic. Try again later. Your daily attempt is still available.";
+    }
+    try {
+        await author.send({ embeds: [buildQuestionEmbed(progress)] });
+    } catch (error) {
+        if (error.code === 50007) return "Enable direct messages from server members, then use \`!daily\` to resume.";
+        throw error;
+    }
+    if (progress.complete) {
+        activeSessions.delete(author.id);
+    } else {
+        activeSessions.set(author.id, { serverId, questionId: progress.question.id });
+    }
+    return options.changeInterest
+        ? `Saved ${topic}. Check your DM for question ${progress.answered + 1}/${progress.total}!`
+        : "Check your DM for your daily challenge!";
 }
 
 export async function handleTrivia(message, client) {
@@ -54,50 +123,19 @@ export async function handleTrivia(message, client) {
     }
 
     try {
-        // Save the user's preferred trivia topic.
-        if (command === "!interest") {
+        if (command === "!interest" || command === "!daily") {
+            const changeInterest = command === "!interest";
             if (!message.guild) {
                 await message.reply(
-                    "Please set your interest in a server channel."
+                    "Please use this command in a server channel."
                 );
                 return true;
             }
 
-            const topic = parts[1]?.toLowerCase();
-
-            if (parts.length !== 2 || !topics.includes(topic)) {
-                await message.reply(
-                    "Choose an interest with `!interest sports` or `!interest science`."
-                );
-                return true;
-            }
-
-            saveInterest(
-                message.guild.id,
-                message.author.id,
-                topic
-            );
-
-            await message.reply(
-                `Saved ${topic} for your next new daily challenge in this server.`
-            );
-
-            return true;
-        }
-
-        // Start or check a daily challenge in a server.
-        if (command === "!daily") {
-            if (!message.guild) {
-                await message.reply(
-                    "Please use `!daily` in a server channel to start your challenge."
-                );
-                return true;
-            }
-
-            const topic = parts[1]?.toLowerCase();
+            const topic = parts.slice(1).join(" ") || undefined;
 
             // Show today's challenge progress.
-            if (topic === "status" && parts.length === 2) {
+            if (!changeInterest && topic?.toLowerCase() === "status") {
                 const status = dailyStatus(
                     message.guild.id,
                     message.author.id
@@ -112,12 +150,9 @@ export async function handleTrivia(message, client) {
                 return true;
             }
 
-            if (
-                parts.length > 2 ||
-                (topic && !topics.includes(topic))
-            ) {
+            if ((changeInterest || topic) && !validTopic(topic)) {
                 await message.reply(
-                    "Use `!daily`, `!daily sports`, or `!daily science`."
+                    "Enter a topic up to 80 characters without mentions or links, like `!interest Formula 1` or `!daily ancient Egypt`."
                 );
                 return true;
             }
@@ -125,48 +160,17 @@ export async function handleTrivia(message, client) {
             const serverId = message.guild.id;
             const userId = message.author.id;
 
-            const progress = startDailyChallenge(
-                serverId,
-                userId,
-                topic
-            );
-
-            // Send the question directly to the user's DM.
-            try {
-                await message.author.send({
-                    embeds: [buildQuestionEmbed(progress)]
-                });
-            } catch (error) {
-                if (error.code === 50007) {
-                    await message.reply(
-                        "I couldn't send you a DM. Please enable direct messages from server members and try again."
-                    );
-                    return true;
-                }
-
-                throw error;
+            if (changeInterest || (topic && !dailyStatus(serverId, userId))) {
+                await offerDifficulty(message, topic, changeInterest);
+                return true;
             }
 
-            // Remember the user's active question.
-            if (progress.complete) {
-                activeSessions.delete(userId);
-            } else {
-                activeSessions.set(userId, {
-                    serverId,
-                    questionId: progress.question.id
-                });
+            if (choices.has(`${serverId}:${userId}`)) {
+                await message.reply("Choose a difficulty using your latest buttons first, or use \`!interest <topic>\` to choose again.");
+                return true;
             }
-
-            await message.reply({
-                content: "Check your DM for your daily challenge!",
-                allowedMentions: { repliedUser: false }
-            }).catch(error => {
-                console.error(
-                    "Could not send public challenge notice:",
-                    error
-                );
-            });
-
+            const result = await deliverQuiz(serverId, message.author, topic, {});
+            await message.reply({ content: result, allowedMentions: { repliedUser: false } });
             return true;
         }
 

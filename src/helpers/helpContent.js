@@ -7,11 +7,9 @@ export const helpEmbed = {
         {
             name: "🎮 Daily Challenge Commands",
             value:
-                "`!interest sports` - Choose Sports as your trivia interest.\n" +
-                "`!interest science` - Choose Science as your trivia interest.\n" +
+                "`!interest <topic>` - Pick Easy, Medium or Hard and get a question by DM.\n" +
                 "`!daily` - Start today's five-question challenge based on your saved interest.\n" +
-                "`!daily sports` - Start today's Sports challenge.\n" +
-                "`!daily science` - Start today's Science challenge.\n" +
+                "`!daily <topic>` - Override your interest for a new round.\n" +
                 "`!daily status` - Check your daily challenge progress.\n" +
                 "`!answer 1`, `!answer 2`, `!answer 3`, or `!answer 4` - Submit your answer in DM."
         },
@@ -56,12 +54,12 @@ export const howToPlayEmbed = {
         {
             name: "1️⃣ Choose Your Trivia Interest",
             value:
-                "Use `!interest sports` or `!interest science` to select your preferred trivia topic."
+                "Try `!interest ancient Egypt` or choose your own topic (up to 80 characters). Gemini receives the topic, so leave out private information."
         },
         {
             name: "2️⃣ Start a Daily Challenge",
             value:
-                "Type `!daily` to start a five-question challenge based on your saved interest. You can also use `!daily sports` or `!daily science` to choose a topic directly."
+                "Use `!daily` to start or resume. Repeat `!interest <topic>` to change difficulty without losing XP or your place. Use `!daily Formula 1` to override your choice. The DM footer identifies AI-generated questions."
         },
         {
             name: "3️⃣ Answer the Questions",
