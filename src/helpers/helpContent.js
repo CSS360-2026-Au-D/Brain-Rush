@@ -74,7 +74,7 @@ export const howToPlayEmbed = {
         {
             name: "5️⃣ Earn XP and Level Up",
             value:
-                "Correct answers earn 10 XP. You can also earn 5 XP through regular server conversations, with a 60-second cooldown. Every 100 XP advances you to the next level."
+                "Correct answers earn 5 XP on Easy, 7 on Medium, and 10 on Hard. You can also earn 5 XP through regular server conversations, with a 60-second cooldown. Every 100 XP advances you to the next level."
         },
         {
             name: "6️⃣ Unlock Rank Rewards",
