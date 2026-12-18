@@ -53,6 +53,103 @@ describe("Daily trivia challenges", function () {
         }
     });
 
+    async function click(menu, guildId, user, level = "Medium") {
+        const buttons = menu.components[0].toJSON().components;
+        assert.deepEqual(buttons.map(b => b.label), ["Easy", "Medium", "Hard"]);
+        const event = require("../src/events/interactionCreate.js").default;
+        let result;
+        await event.execute({
+            isButton: () => true, guildId, user,
+            customId: buttons.find(b => b.label === level).custom_id,
+            update: async data => assert.deepEqual(data.components, []),
+            editReply: async data => { result = data; },
+            reply: async data => { result = data; }
+        });
+        return result;
+    }
+
+    it("parses a Discord button packet and acknowledges it before contacting Gemini", async function () {
+        const { Client, Events, InteractionResponseType } = require("discord.js");
+        const { handleTrivia } = require("../src/trivia/handleTrivia");
+        const event = require("../src/events/interactionCreate.js").default;
+        const client = new Client({ intents: [] });
+        try {
+            const user = { id: "111111111111111111", username: "Tester" };
+            const guild = { id: "222222222222222222" };
+            const channel = { id: "333333333333333333", guild_id: guild.id, type: 0 };
+            let menu, button, dm;
+            await handleTrivia({ content: "!interest chess", author: user, guild,
+                reply: async data => { menu = data; } });
+            const row = menu.components[0].toJSON();
+            client.once(Events.InteractionCreate, value => { button = value; });
+            // Exercise the library's gateway parser with a plain channel object.
+            client.actions.InteractionCreate.handle({
+                type: 3, id: "444444444444444444", application_id: "555555555555555555",
+                version: 1, token: "test", entitlements: [], guild_id: guild.id,
+                authorizing_integration_owners: { 0: guild.id },
+                channel, channel_id: channel.id, member: { user, permissions: "0" },
+                message: { id: "666666666666666666", channel_id: channel.id, components: [row] },
+                data: { component_type: 2, custom_id: row.components[2].custom_id }
+            });
+            assert.ok(button.isButton());
+            const order = [];
+            client.rest.post = async (_, options) => order.push(options.body.type);
+            global.fetch = async () => { order.push("Gemini"); return mockResponse(sample); };
+            button.user.send = async data => { dm = data; };
+            button.editReply = async () => order.push("done");
+            await event.execute(button);
+            assert.deepEqual(order, [InteractionResponseType.UpdateMessage, "Gemini", "done"]);
+            assert.match(dm.embeds[0].footer.text, /Hard/);
+        } finally {
+            await client.destroy();
+        }
+    });
+
+    it("protects buttons and applies difficulty to generation, resume and the next day", async function () {
+        const { MessageFlags } = require("discord.js");
+        const { handleTrivia } = require("../src/trivia/handleTrivia");
+        const { getPreferences } = require("../src/trivia/interests");
+        const guild = { id: "levels" };
+        const dms = [], prompts = [];
+        const author = { id: "learner", send: async m => dms.push(m.embeds[0]) };
+        global.fetch = async (_, options) => {
+            prompts.push(JSON.parse(options.body).systemInstruction.parts[0].text);
+            return mockResponse(sample);
+        };
+        async function menu() {
+            let response;
+            await handleTrivia({ content: "!interest chess", guild, author, reply: async m => { response = m; } });
+            return response;
+        }
+        const old = await menu();
+        const current = await menu();
+        assert.equal((await click(old, guild.id, author)).flags, MessageFlags.Ephemeral);
+        assert.equal((await click(current, guild.id, { id: "other" })).flags, MessageFlags.Ephemeral);
+        assert.equal(prompts.length, 0);
+        let reminder;
+        await handleTrivia({ content: "!daily", guild, author, reply: async m => { reminder = m; } });
+        assert.match(reminder, /choose a difficulty/i);
+        assert.equal(prompts.length, 0);
+        await click(current, guild.id, author, "Easy");
+        assert.equal((await click(current, guild.id, author)).flags, MessageFlags.Ephemeral);
+        assert.match(prompts[0], /easy difficulty/);
+        assert.match(dms[0].footer.text, /Easy/);
+        const first = await startDailyChallenge(guild.id, author.id);
+        answerDailyQuestion(guild.id, author.id, first.question.id, correctOption(first.question));
+        await click(await menu(), guild.id, author, "Hard");
+        assert.match(prompts[1], /hard difficulty/);
+        assert.match(dms[1].title, /Question 2\/5/);
+        assert.match(dms[1].footer.text, /Hard/);
+        assert.equal(getXP(guild.id, author.id), 10);
+        assert.deepEqual(getPreferences(guild.id, author.id), { topic: "chess", difficulty: "hard" });
+        assert.equal(getPreferences("another", author.id).difficulty, "medium");
+        assert.equal((await startDailyChallenge(guild.id, author.id)).question.difficulty, "hard");
+        assert.equal(prompts.length, 2);
+        db.prepare("UPDATE daily_challenges SET day = '2001-01-01' WHERE server_id = ?").run(guild.id);
+        await startDailyChallenge(guild.id, author.id);
+        assert.match(prompts[2], /hard difficulty/);
+    });
+
     function correctOption(question) {
         return question.options.findIndex(option => option.startsWith("Answer "));
     }
@@ -168,11 +265,12 @@ describe("Daily trivia challenges", function () {
                 reply: async response => replies.push(response)
             }, client);
 
-            return replies.pop();
+            const response = replies.pop();
+            return response?.components ? click(response, "science-server", player) : response;
         }
 
         assert.match(
-            await sendServer("!interest science"),
+            (await sendServer("!interest science")).content,
             /Saved science/
         );
 
@@ -180,13 +278,6 @@ describe("Daily trivia challenges", function () {
             await sendServer("!interest @everyone"),
             /without mentions/
         );
-
-        assert.match(
-            await sendServer("!daily status"),
-            /No challenge started/
-        );
-
-        await sendServer("!daily");
 
         const firstPrompt = dmMessages[0].embeds[0];
 
@@ -197,14 +288,23 @@ describe("Daily trivia challenges", function () {
             /science.*0\/5/
         );
 
-        // Changing interest should not replace an existing challenge.
-        await sendServer("!interest sports");
+        const first = await startDailyChallenge("science-server", player.id);
+        const next = answerDailyQuestion("science-server", player.id, first.question.id, correctOption(first.question));
+        await sendServer("!interest Formula 1");
+        const replacement = dmMessages[1].embeds[0];
+        assert.match(replacement.title, /Formula 1: Question 2\/5/);
+        assert.equal(getXP("science-server", player.id), 10);
+        assert.match(await sendServer("!daily status"), /Formula 1.*1\/5/);
+        assert.throws(() => answerDailyQuestion("science-server", player.id, next.progress.question.id, 0), /no longer active/);
         await sendServer("!daily");
-
-        const resumedPrompt = dmMessages[1].embeds[0];
-
-        assert.equal(resumedPrompt.title, firstPrompt.title);
-        assert.match(resumedPrompt.title, /Science/);
+        assert.deepEqual(dmMessages[2].embeds[0], replacement);
+        await event.execute({
+            content: "!answer " + (replacement.description.match(/(\d)\. B\n/)[1]),
+            author: player, channel: { send: async m => dmMessages.push(m) },
+            reply: async r => replies.push(r)
+        }, client);
+        assert.match(dmMessages[3].embeds[0].title, /Formula 1: Question 3\/5/);
+        assert.equal(getXP("science-server", player.id), 10);
     });
 
     it("lets a player answer a private challenge without replying to a message", async function () {
@@ -242,10 +342,8 @@ describe("Daily trivia challenges", function () {
 
         await event.execute(message, client);
 
-        assert.equal(
-            publicReplies[0].content,
-            "Check your DM for your daily challenge!"
-        );
+        const selected = await click(publicReplies[0], message.guild.id, player);
+        assert.match(selected.content, /Medium.*Check your DM for your daily challenge!/);
 
         const firstProgress = await startDailyChallenge(
             "smoke-server",
@@ -361,9 +459,10 @@ describe("Daily trivia challenges", function () {
         const server = "private-server";
         const user = "private-user";
         const dms = [];
+        const author = { id: user, send: async response => dms.push(response.embeds[0]) };
         const send = content => handleTrivia({
-            content, guild: { id: server }, reply: async () => {},
-            author: { id: user, send: async response => dms.push(response.embeds[0]) }
+            content, guild: { id: server }, author,
+            reply: async response => response.components && click(response, server, author)
         });
         await send("!interest Japanese   street food");
         await Promise.all([send("!daily"), send("!daily")]);
@@ -385,6 +484,29 @@ describe("Daily trivia challenges", function () {
         }
         assert.equal(getXP(server, user), 40);
         assert.deepEqual(dailyStatus(server, user), { topic: "Japanese street food", answered: 5, total: 5 });
+        await send("!interest guitar");
+        assert.equal(require("../src/trivia/interests").getInterest(server, user), "guitar");
+        assert.equal(dailyStatus(server, user).answered, 5);
+        assert.equal(getXP(server, user), 40);
+    });
+
+    it("keeps the prior quiz on failure and ignores late replies for superseded interests", async function () {
+        const { getInterest } = require("../src/trivia/interests");
+        const change = topic => startDailyChallenge("switch", "user", topic, { changeInterest: true });
+        const original = await change("cricket");
+        global.fetch = async () => ({ ok: false, status: 429 });
+        assert.equal(await change("running"), null);
+        assert.equal(getInterest("switch", "user"), "cricket");
+        assert.deepEqual(await startDailyChallenge("switch", "user"), original);
+        let finish;
+        global.fetch = () => new Promise(resolve => { finish = resolve; });
+        const slow = change("baseball");
+        global.fetch = async () => mockResponse(sample);
+        const latest = await change("swimming");
+        finish(mockResponse(sample));
+        assert.equal(await slow, undefined);
+        assert.equal(getInterest("switch", "user"), "swimming");
+        assert.deepEqual(await startDailyChallenge("switch", "user"), latest);
     });
 
     it("rejects malformed, ambiguous or unsafe question batches", async function () {
@@ -434,11 +556,15 @@ describe("Daily trivia challenges", function () {
             requests.push(JSON.parse(JSON.parse(options.body).contents[0].parts[0].text).topic);
             return requests.length === 1 ? { ok: false, status: 429 } : mockResponse(sample);
         };
-        const send = (content, id = "custom") => handleTrivia({
-            content, guild: { id: "custom-server" }, reply: async value => replies.push(value),
-            author: { id, send: async response => prompts.push(response.embeds[0]) }
-        });
-        await send("!interest Ancient Rome");
+        const send = (content, id = "custom") => {
+            const author = { id, send: async response => prompts.push(response.embeds[0]) };
+            return handleTrivia({
+                content, guild: { id: "custom-server" }, author,
+                reply: async value => replies.push(value.components
+                    ? (await click(value, "custom-server", author)).content : value)
+            });
+        };
+        require("../src/trivia/interests").saveInterest("custom-server", "custom", "Ancient Rome");
         await send("!daily https://example.com");
         await send("!daily " + "a".repeat(81));
         assert.equal(requests.length, 0);

@@ -7,7 +7,7 @@ export const helpEmbed = {
         {
             name: "🎮 Daily Challenge Commands",
             value:
-                "`!interest <topic>` - Save a topic like Japanese street food.\n" +
+                "`!interest <topic>` - Pick Easy, Medium or Hard and get a question by DM.\n" +
                 "`!daily` - Start today's five-question challenge based on your saved interest.\n" +
                 "`!daily <topic>` - Override your interest for a new round.\n" +
                 "`!daily status` - Check your daily challenge progress.\n" +
@@ -59,7 +59,7 @@ export const howToPlayEmbed = {
         {
             name: "2️⃣ Start a Daily Challenge",
             value:
-                "Type `!daily` to start a five-question challenge based on your saved interest. Use `!daily Formula 1` to override your choice. The DM footer identifies AI-generated questions."
+                "Use `!daily` to start or resume. Repeat `!interest <topic>` to change difficulty without losing XP or your place. Use `!daily Formula 1` to override your choice. The DM footer identifies AI-generated questions."
         },
         {
             name: "3️⃣ Answer the Questions",

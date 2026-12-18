@@ -2,7 +2,7 @@ import { db } from "../xp/xpStorage";
 import { awardXP } from "../xp/xpManager";
 import { checkAnswer } from "./challenge.js";
 import { questionBank } from "./questionBank.js";
-import { getInterest } from "./interests.js";
+import { getPreferences, saveInterest } from "./interests.js";
 import { generateQuestions } from "./aiQuestions.js";
 
 const XP_PER_CORRECT = 10;
@@ -43,7 +43,7 @@ export function dailyStatus(serverId, userId) {
     const state = readState(serverId, userId);
     if (!state || state.day !== todayUTC()) return null;
     const ids = JSON.parse(state.question_ids);
-    const topic = questionsFor(state).find(question => question.id === ids[0]).topic;
+    const topic = questionsFor(state).find(question => question.id === ids[Math.min(state.answered, ids.length - 1)]).topic;
     return { topic, answered: state.answered, total: ids.length };
 }
 
@@ -77,9 +77,24 @@ function displayProgress(state) {
     };
 }
 
-const startTransaction = db.transaction((serverId, userId, day, generated) => {
+const startTransaction = db.transaction((serverId, userId, day, generated, newInterest) => {
     const state = readState(serverId, userId);
-    if (state?.day === day) return displayProgress(state);
+    if (newInterest) saveInterest(serverId, userId, newInterest, generated[0].difficulty);
+    if (state?.day === day) {
+        const ids = JSON.parse(state.question_ids);
+        if (!newInterest || state.answered >= ids.length) return displayProgress(state);
+
+        // Keep the answered prefix and the XP already awarded, even if an
+        // answer was submitted while Gemini was generating the replacement.
+        const previous = questionsFor(state);
+        const answered = ids.slice(0, state.answered).map(id => previous.find(q => q.id === id));
+        const updated = answered.concat(generated.slice(0, ids.length - state.answered));
+        db.prepare(`UPDATE daily_challenges SET question_ids = ?, generated = ?
+            WHERE server_id = ? AND user_id = ?`).run(
+            JSON.stringify(updated.map(q => q.id)), JSON.stringify(updated), serverId, userId
+        );
+        return displayProgress(readState(serverId, userId));
+    }
     const ids = generated.map(question => question.id);
     db.prepare(`
         INSERT INTO daily_challenges
@@ -101,24 +116,41 @@ const startTransaction = db.transaction((serverId, userId, day, generated) => {
     return displayProgress(readState(serverId, userId));
 });
 
-// Coalesce simultaneous starts for one player, even if the second command changes topic.
+// A newer interest supersedes any in-flight request for the same player.
 const pending = new Map();
-export async function startDailyChallenge(serverId, userId, requestedTopic) {
+export async function startDailyChallenge(serverId, userId, requestedTopic, options = {}) {
+    const preferences = getPreferences(serverId, userId);
+    const { changeInterest = false, difficulty = preferences.difficulty } = options;
     const day = todayUTC();
-    const state = readState(serverId, userId);
-    if (state?.day === day) return displayProgress(state);
     const key = JSON.stringify([serverId, userId, day]);
-    if (pending.has(key)) return pending.get(key);
-    const topic = requestedTopic ?? getInterest(serverId, userId);
-    const request = generateQuestions(topic, day)
+    const current = pending.get(key);
+    if (current && (!changeInterest ||
+        (current.newInterest === requestedTopic && current.difficulty === difficulty))) return current.promise;
+    const state = readState(serverId, userId);
+    if (state?.day === day) {
+        const progress = displayProgress(state);
+        if (!changeInterest) return progress;
+        if (progress.complete || (progress.question.topic.toLowerCase() === requestedTopic.toLowerCase()
+            && progress.question.difficulty === difficulty)) {
+            pending.delete(key);
+            saveInterest(serverId, userId, requestedTopic, difficulty);
+            return progress;
+        }
+    }
+    const topic = requestedTopic ?? preferences.topic;
+    const entry = { newInterest: changeInterest ? topic : undefined, difficulty };
+    entry.promise = generateQuestions(topic, day, difficulty)
         .catch(() => null)
         .then(batch => {
+            if (pending.get(key) !== entry) return undefined;
             if (!batch || todayUTC() !== day) return null;
-            return startTransaction.immediate(serverId, userId, day, batch);
+            return startTransaction.immediate(serverId, userId, day, batch, entry.newInterest);
         })
-        .finally(() => pending.delete(key));
-    pending.set(key, request);
-    return request;
+        .finally(() => {
+            if (pending.get(key) === entry) pending.delete(key);
+        });
+    pending.set(key, entry);
+    return entry.promise;
 }
 
 const answerTransaction = db.transaction(

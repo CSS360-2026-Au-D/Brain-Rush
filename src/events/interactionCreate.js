@@ -1,3 +1,5 @@
+import { MessageFlags } from "discord.js";
+import { handleDifficulty } from "../trivia/handleTrivia";
 
 import { getLeaderboard } from "../xp/xpStorage";
 import { calculateLevel } from "../xp/xpManager";
@@ -6,6 +8,18 @@ const event = {
     name: "interactionCreate",
 
     async execute(interaction) {
+        if (interaction.isButton?.() && interaction.customId.startsWith("quiz:")) {
+            try {
+                await handleDifficulty(interaction);
+            } catch (error) {
+                console.error("Difficulty selection failed", error.code ?? error.name);
+                if (interaction.replied) {
+                    await interaction.editReply({ content: "Could not send the quiz. Try \`!daily\` to resume.", components: [] })
+                        .catch(() => {});
+                }
+            }
+            return;
+        }
         if (!interaction.isChatInputCommand()) {
             return;
         }
@@ -16,7 +30,7 @@ const event = {
             if (!serverId) {
                 await interaction.reply({
                     content: "This command can only be used in a server.",
-                    ephemeral: true
+                    flags: MessageFlags.Ephemeral
                 });
                 return;
             }
