@@ -27,7 +27,7 @@ const getWelcomeMessage = (userId) => {
             `👋 Welcome ${userMention(userId)} to Brain-Rush!\n\n` +
             `🧠 Ready to test your knowledge and earn XP?\n\n` +
             `**Getting Started:**\n` +
-            `1. Type \`!daily sports\` to start today's challenge.\n` +
+            `1. Type \`!daily sports\` and click Easy, Medium or Hard.\n` +
             `2. Reply to each question with \`!answer 1\`, \`!answer 2\`, \`!answer 3\`, or \`!answer 4\`.\n` +
             `3. Earn XP by answering questions correctly!\n` +
             `4. Use \`!level @user\` to check your progress.\n\n` +

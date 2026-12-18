@@ -1,5 +1,7 @@
+import { Events } from "discord.js";
+
 const event = {
-  name: "ready",
+  name: Events.ClientReady,
   once: true,
   execute(client) {
     console.log(`

@@ -60,8 +60,8 @@ export function createChallenge({
     }));
 }
 
-export function checkAnswer(questionId, optionIndex) {
-    const question = questionBank.find(item => item.id === questionId);
+export function checkAnswer(questionId, optionIndex, questions = questionBank) {
+    const question = questions.find(item => item.id === questionId);
 
     if (!question) {
         throw new RangeError("Unknown question ID.");

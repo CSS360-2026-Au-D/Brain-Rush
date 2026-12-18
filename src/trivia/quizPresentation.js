@@ -21,22 +21,25 @@ export function buildQuestionEmbed(progress, feedback = "") {
     .map((option, index) => `${index + 1}. ${option}`)
     .join("\n");
 
-  return {
-    title: `🏆 ${topic}: Question ${progress.answered + 1}/${progress.total}`,
-    description: [
-      feedback,
-      question.question,
-      choices,
-    ].filter(Boolean).join("\n\n"),
-    color: 0x5865F2,
-  };
+return {
+  title: `🏆 ${topic}: Question ${progress.answered + 1}/${progress.total}`,
+  description: [
+    feedback,
+    question.question,
+    choices,
+  ].filter(Boolean).join("\n\n"),
+  color: 0x5865F2,
+  footer: {
+text: `${(question.difficulty ?? "medium").charAt(0).toUpperCase()}${(question.difficulty ?? "medium").slice(1)} difficulty${
+  question.generated ? " · AI-generated" : ""
+}`,
+  },
+};
 }
-
 export function buildQuestionComponents(progress, serverId, userId) {
   if (progress.complete) {
     return [];
   }
-
   const question = progress.question;
 
   const row = new ActionRowBuilder();

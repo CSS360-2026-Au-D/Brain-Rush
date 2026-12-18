@@ -1,6 +1,10 @@
+import { MessageFlags } from "discord.js";
+import { handleDifficulty } from "../trivia/handleTrivia";
+
 import { getLeaderboard, getXP } from "../xp/xpStorage";
 import { calculateLevel } from "../xp/xpManager";
 import { updateMemberRank } from "../xp/rankManager";
+
 import { answerDailyQuestion } from "../trivia/dailyChallenge.js";
 import {
     buildQuestionEmbed,
@@ -12,19 +16,15 @@ const event = {
     name: "interactionCreate",
 
     async execute(interaction, client) {
-        // Handle daily quiz answer buttons first.
-        if (interaction.isButton?.()) {
-            if (!interaction.customId.startsWith("daily:")) {
-                return;
-            }
-
+        // Handle daily quiz answer buttons.
+        if (interaction.isButton?.() && interaction.customId.startsWith("daily:")) {
             const [, serverId, userId, questionId, optionIndexText] =
                 interaction.customId.split(":");
 
             if (
                 !serverId ||
-	        !userId ||
-		userId !== interaction.user.id ||
+                !userId ||
+                userId !== interaction.user.id ||
                 !questionId ||
                 !/^[0-3]$/.test(optionIndexText)
             ) {
@@ -35,7 +35,7 @@ const event = {
                 return;
             }
 
-            // Quiz buttons should only be used in DM.
+            // Daily quiz answers are only allowed in DM.
             if (interaction.guildId) {
                 await interaction.reply({
                     content: "Please answer your daily challenge in DM.",
@@ -45,7 +45,6 @@ const event = {
             }
 
             try {
-                // Validate and submit the answer using the existing database logic.
                 const result = answerDailyQuestion(
                     serverId,
                     interaction.user.id,
@@ -57,7 +56,6 @@ const event = {
                     ? `✅ Correct! +${result.xpAwarded} XP.`
                     : `❌ Incorrect. The correct answer was: ${result.correctAnswer}.`;
 
-                // Synchronize the session used by the legacy !answer command.
                 if (result.progress.complete) {
                     updateActiveSession(interaction.user.id, null);
                 } else {
@@ -67,7 +65,6 @@ const event = {
                     });
                 }
 
-                // Update the existing DM message with feedback and the next question.
                 await interaction.update({
                     embeds: [
                         buildQuestionEmbed(result.progress, feedback)
@@ -75,11 +72,10 @@ const event = {
                     components: buildQuestionComponents(
                         result.progress,
                         serverId,
-			interaction.user.id
+                        interaction.user.id
                     )
                 });
 
-                // Update the member's rank after earning XP.
                 if (result.correct && result.xpAwarded > 0) {
                     try {
                         const guild = await client.guilds.fetch(serverId);
@@ -89,7 +85,6 @@ const event = {
 
                         const xp = getXP(serverId, interaction.user.id);
                         const level = calculateLevel(xp);
-
                         const newRank = await updateMemberRank(member, level);
 
                         if (newRank) {
@@ -112,25 +107,36 @@ const event = {
                     ? error.message
                     : "This answer could not be submitted. Please try the current quiz question.";
 
-                if (expectedMessages.includes(error.message)) {
-                    await interaction.reply({
-                        content: message,
-                        ephemeral: true
-                    });
-                } else {
+                if (!expectedMessages.includes(error.message)) {
                     console.error("Quiz button interaction failed:", error);
-
-                    await interaction.reply({
-                        content: message,
-                        ephemeral: true
-                    });
                 }
+
+                await interaction.reply({
+                    content: message,
+                    ephemeral: true
+                });
             }
 
             return;
         }
 
-        // Keep the existing slash-command behavior.
+        // Handle difficulty selection buttons from the school main branch.
+        if (interaction.isButton?.() && interaction.customId.startsWith("quiz:")) {
+            try {
+                await handleDifficulty(interaction);
+            } catch (error) {
+                console.error("Difficulty selection failed", error.code ?? error.name);
+                if (interaction.replied) {
+                    await interaction.editReply({
+                        content: "Could not send the quiz. Try `!daily` to resume.",
+                        components: []
+                    }).catch(() => {});
+                }
+            }
+            return;
+        }
+
+        // Keep existing slash-command behavior.
         if (!interaction.isChatInputCommand()) {
             return;
         }
@@ -141,7 +147,7 @@ const event = {
             if (!serverId) {
                 await interaction.reply({
                     content: "This command can only be used in a server.",
-                    ephemeral: true
+                    flags: MessageFlags.Ephemeral
                 });
                 return;
             }

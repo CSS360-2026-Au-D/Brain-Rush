@@ -203,6 +203,86 @@ export const questionBank = [
         question: "Which unit measures electric current?",
         options: ["Volt", "Watt", "Ampere", "Ohm"],
         correctOptionIndex: 2
+    },
+    {
+        id: "gaming-01",
+        topic: "gaming",
+        difficulty: "easy",
+        question: "Which Minecraft tool is used to mine stone blocks?",
+        options: ["Hoe", "Pickaxe", "Shears", "Bow"],
+        correctOptionIndex: 1
+    },
+    {
+        id: "gaming-02",
+        topic: "gaming",
+        difficulty: "easy",
+        question: "Which chess piece moves in an L shape?",
+        options: ["Queen", "King", "Knight", "Rook"],
+        correctOptionIndex: 2
+    },
+    {
+        id: "gaming-03",
+        topic: "gaming",
+        difficulty: "easy",
+        question: "What does NPC stand for in a video game?",
+        options: ["Non-player character", "New player code", "Network power control", "Next play challenge"],
+        correctOptionIndex: 0
+    },
+    {
+        id: "gaming-04",
+        topic: "gaming",
+        difficulty: "easy",
+        question: "Which company developed the original Xbox console?",
+        options: ["Sony", "Nintendo", "Sega", "Microsoft"],
+        correctOptionIndex: 3
+    },
+    {
+        id: "gaming-05",
+        topic: "gaming",
+        difficulty: "easy",
+        question: "How many squares form each standard Tetris piece?",
+        options: ["Three", "Four", "Five", "Six"],
+        correctOptionIndex: 1
+    },
+    {
+        id: "movies-01",
+        topic: "movies",
+        difficulty: "easy",
+        question: "Who directed Jurassic Park (1993)?",
+        options: ["James Cameron", "Steven Spielberg", "George Lucas", "Ridley Scott"],
+        correctOptionIndex: 1
+    },
+    {
+        id: "movies-02",
+        topic: "movies",
+        difficulty: "easy",
+        question: "Which fictional metal powers Wakandan technology in Black Panther?",
+        options: ["Iron", "Adamantium", "Vibranium", "Copper"],
+        correctOptionIndex: 2
+    },
+    {
+        id: "movies-03",
+        topic: "movies",
+        difficulty: "easy",
+        question: "Which studio produced Toy Story (1995)?",
+        options: ["Pixar", "DreamWorks", "Aardman", "Illumination"],
+        correctOptionIndex: 0
+    },
+    {
+        id: "movies-04",
+        topic: "movies",
+        difficulty: "easy",
+        question: "What is the name of the cowboy in Toy Story?",
+        options: ["Buzz", "Rex", "Hamm", "Woody"],
+        correctOptionIndex: 3
+    },
+    {
+        id: "movies-05",
+        topic: "movies",
+        difficulty: "easy",
+        question: "Which film features the song Let It Go?",
+        options: ["Moana", "Frozen", "Tangled", "Encanto"],
+        correctOptionIndex: 1
     }
 ];
 
