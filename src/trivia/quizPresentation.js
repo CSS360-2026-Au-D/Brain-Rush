@@ -4,11 +4,20 @@ import {
   ButtonStyle,
 } from "discord.js";
 
-export function buildQuestionEmbed(progress, feedback = "") {
+import { QUESTION_SECONDS } from "./dailyChallenge.js";
+
+function countdown(deadline) {
+  const seconds = Math.min(QUESTION_SECONDS, Math.ceil((deadline - Date.now()) / 1000));
+  if (seconds <= 0) return "**Time's up!**";
+  const bar = "━".repeat(seconds).padEnd(QUESTION_SECONDS);
+  return `\`${bar}  ⏱️ ${String(seconds).padStart(2)}s\`\nExpires <t:${Math.ceil(deadline / 1000)}:R>`;
+}
+
+export function buildQuestionEmbed(progress, feedback = progress.feedback, status) {
   if (progress.complete) {
     return {
       title: "🏆 Daily Challenge Complete!",
-      description: `You answered all ${progress.total} questions!`,
+      description: [feedback, `You completed all ${progress.total} questions!`].filter(Boolean).join("\n\n"),
       color: 0x57F287,
     };
   }
@@ -27,6 +36,7 @@ return {
     feedback,
     question.question,
     choices,
+    status ?? countdown(progress.deadline ?? Date.now() + QUESTION_SECONDS * 1000),
   ].filter(Boolean).join("\n\n"),
   color: 0x5865F2,
   footer: {
@@ -36,7 +46,7 @@ text: `${(question.difficulty ?? "medium").charAt(0).toUpperCase()}${(question.d
   },
 };
 }
-export function buildQuestionComponents(progress, serverId, userId) {
+export function buildQuestionComponents(progress, serverId, userId, disabled = false) {
   if (progress.complete) {
     return [];
   }
@@ -51,6 +61,7 @@ export function buildQuestionComponents(progress, serverId, userId) {
       new ButtonBuilder()
         .setCustomId(`daily:${serverId}:${userId}:${question.id}:${index}`)
         .setLabel(label.length > 80 ? `${label.slice(0, 77)}...` : label)
+        .setDisabled(disabled)
         .setStyle(ButtonStyle.Primary)
     );
   });

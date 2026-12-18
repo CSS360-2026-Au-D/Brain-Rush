@@ -1,9 +1,11 @@
+import { restoreTimers } from "../trivia/questionTimer.js";
 import { Events } from "discord.js";
 
 const event = {
   name: Events.ClientReady,
   once: true,
   execute(client) {
+    restoreTimers(client);
     console.log(`
     ############################################################
     #  Logged in as ${client.user.username}!

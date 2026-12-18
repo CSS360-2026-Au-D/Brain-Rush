@@ -18,6 +18,7 @@ describe("Daily trivia challenges", function () {
     });
 
     afterEach(function () {
+        require("../src/trivia/questionTimer").clearTimers();
         global.fetch = originalFetch;
         if (originalKey === undefined) delete process.env.GEMINI_API_KEY;
         else process.env.GEMINI_API_KEY = originalKey;
@@ -37,6 +38,11 @@ describe("Daily trivia challenges", function () {
                 path.join(projectFolder, "src/xp/xpStorage.js")
             ));
 
+            // Exercise the same migration as a database created before timers.
+            db.exec(`CREATE TABLE daily_challenges (
+                server_id TEXT, user_id TEXT, day TEXT, question_ids TEXT,
+                answered INTEGER DEFAULT 0, history TEXT, PRIMARY KEY (server_id, user_id)
+            )`);
             ({ startDailyChallenge, answerDailyQuestion } = require(
                 path.join(projectFolder, "src/trivia/dailyChallenge.js")
             ));
@@ -51,6 +57,245 @@ describe("Daily trivia challenges", function () {
         if (temporaryFolder) {
             fs.rmSync(temporaryFolder, { recursive: true, force: true });
         }
+    });
+
+    describe("Timed questions", function () {
+        const { mock } = require("node:test");
+        let timer, daily, user, server, sent, edits, message;
+        let sequence = 0;
+        const flush = () => new Promise(resolve => setImmediate(resolve));
+
+        beforeEach(function () {
+            timer = require("../src/trivia/questionTimer");
+            daily = require("../src/trivia/dailyChallenge");
+            mock.timers.enable({ apis: ["Date", "setTimeout"], now: Date.UTC(2026, 5, 10, 12) });
+            server = "clock-" + ++sequence;
+            db.prepare("UPDATE daily_challenges SET deadline = NULL").run();
+            sent = [];
+            edits = [];
+            message = { id: "prompt", edit: async data => edits.push(data) };
+            user = { id: "timed", send: async data => { sent.push(data); return message; } };
+        });
+
+        afterEach(function () {
+            timer.clearTimers();
+            mock.timers.reset();
+        });
+
+        async function show(id = server, player = user) {
+            const progress = await startDailyChallenge(id, player.id);
+            await timer.presentQuestion(id, player, progress, player.send);
+            return startDailyChallenge(id, player.id);
+        }
+
+        it("starts only after successful delivery and coalesces concurrent resumes", async function () {
+            const first = await startDailyChallenge(server, user.id);
+            await assert.rejects(timer.presentQuestion(server, user, first, async () => {
+                throw new Error("DM blocked");
+            }));
+            mock.timers.tick(30000);
+            assert.deepEqual(await startDailyChallenge(server, user.id), first);
+            assert.throws(() => answerDailyQuestion(server, user.id, first.question.id, 0), /no longer active/);
+            const delayed = async data => {
+                mock.timers.tick(5000);
+                return user.send(data);
+            };
+            await Promise.all([1, 2].map(() => timer.presentQuestion(server, user, first, delayed)));
+            const deadline = Date.now() + 25000;
+            mock.timers.tick(6000);
+            assert.equal((await show()).deadline, deadline);
+            assert.equal(sent.length, 1);
+        });
+
+        it("shrinks the bar, skips delayed frames and expires once without starting the next timer", async function () {
+            const first = await show();
+            assert.match(sent[0].embeds[0].description, /━{25}  ⏱️ 25s.*\nExpires <t:\d+:R>/);
+            mock.timers.tick(1000);
+            await flush();
+            assert.match(edits[0].embeds[0].description, /━{24}   ⏱️ 24s/);
+            mock.timers.tick(9000);
+            await flush();
+            assert.equal(edits.length, 2);
+            assert.match(edits[1].embeds[0].description, /━{15} +⏱️ 15s/);
+            mock.timers.tick(15000);
+            await flush();
+            assert.match(edits.at(-1).embeds[0].description, /Time's up!.*!daily/);
+            assert.ok(edits.at(-1).components[0].toJSON().components.every(button => button.disabled));
+            assert.equal(timer.activeSession(user.id), undefined);
+            assert.equal(daily.expireQuestion(server, user.id, first), false);
+            mock.timers.tick(30000);
+            assert.equal(edits.length, 3);
+            const next = await startDailyChallenge(server, user.id);
+            assert.equal(next.answered, 1);
+            assert.equal(next.deadline, null);
+            assert.equal(getXP(server, user.id), 0);
+            assert.equal((await show()).deadline, Date.now() + 25000);
+        });
+
+        for (const delay of [24999, 25000, 25001]) {
+            it(`settles an answer at ${delay} ms before a delayed timeout callback`, async function () {
+                const first = await show();
+                mock.timers.setTime(Date.now() + delay);
+                const { id } = first.question;
+                const result = answerDailyQuestion(server, user.id, id, correctOption(first.question));
+                assert.equal(result.xpAwarded, delay < 25000 ? 7 : 0);
+                assert.equal(Boolean(result.expired), delay >= 25000);
+                assert.throws(() => answerDailyQuestion(server, user.id, id, 0), /no longer active/);
+                mock.timers.tick(30000);
+                assert.equal(daily.expireQuestion(server, user.id, first), false);
+                assert.equal(daily.dailyStatus(server, user.id).answered, 1);
+                assert.equal(getXP(server, user.id), result.xpAwarded);
+            });
+        }
+
+        it("finishes on a fifth timeout after four wrong answers", async function () {
+            for (let i = 0; i < 4; i++) {
+                const { question } = await show();
+                const result = answerDailyQuestion(server, user.id, question.id, (correctOption(question) + 1) % 4);
+                assert.equal(result.xpAwarded, 0);
+            }
+            await show();
+            mock.timers.tick(25000);
+            await flush();
+            assert.match(edits.at(-1).embeds[0].description, /Time's up!.*complete/);
+            assert.equal((await startDailyChallenge(server, user.id)).complete, true);
+            assert.equal(getXP(server, user.id), 0);
+        });
+
+        it("restores the original DM and reconciles offline expiry on startup", async function () {
+            const first = await show();
+            const client = { users: { createDM: async () => ({ messages: {
+                edit: async (id, data) => edits.push({ id, data })
+            } }) } };
+            timer.clearTimers();
+            mock.timers.tick(8000);
+            timer.restoreTimers(client);
+            assert.equal(timer.activeSession(user.id).progress.deadline, first.deadline);
+            mock.timers.tick(1000);
+            await flush();
+            assert.equal(edits.at(-1).id, message.id);
+            assert.match(edits.at(-1).data.embeds[0].description, /16s/);
+            timer.clearTimers();
+            mock.timers.tick(20000);
+            timer.restoreTimers(client);
+            await flush();
+            assert.match(edits.at(-1).data.embeds[0].description, /Time's up!/);
+            assert.equal((await startDailyChallenge(server, user.id)).answered, 1);
+            assert.equal(timer.activeSession(user.id), undefined);
+        });
+
+        it("rejects stale callbacks after an interest change and UTC rollover", async function () {
+            const old = await show();
+            mock.timers.tick(4000);
+            await startDailyChallenge(server, user.id, "music", { changeInterest: true, difficulty: "hard" });
+            const replacement = await show();
+            mock.timers.tick(21000);
+            assert.equal(daily.expireQuestion(server, user.id, old), false);
+            assert.equal((await startDailyChallenge(server, user.id)).deadline, replacement.deadline);
+            mock.timers.setTime(Date.now() + 86400000);
+            const tomorrow = await show();
+            assert.equal(daily.expireQuestion(server, user.id, replacement), false);
+            assert.equal(tomorrow.answered, 0);
+            assert.equal((await startDailyChallenge(server, user.id)).deadline, tomorrow.deadline);
+        });
+
+        it("isolates simultaneous prompts across servers and users", async function () {
+            await show();
+            mock.timers.tick(5000);
+            await show("other-server");
+            await show(server, { ...user, id: "other-user" });
+            mock.timers.tick(20000);
+            assert.equal(daily.dailyStatus(server, user.id).answered, 1);
+            assert.equal(daily.dailyStatus(server, "other-user").answered, 0);
+            assert.equal(timer.activeSession(user.id).serverId, "other-server");
+        });
+
+        it("does not overlap animation edits or overwrite button feedback", async function () {
+            let release;
+            message.edit = data => new Promise(resolve => {
+                edits.push(data);
+                release = resolve;
+            });
+            const { question } = await show();
+            mock.timers.tick(1000);
+            mock.timers.tick(4000);
+            assert.equal(edits.length, 1);
+            let deferred = false;
+            const answer = timer.submitAnswer(server, user, question.id, correctOption(question), {
+                message, deferUpdate: async () => { deferred = true; },
+                editReply: async data => { edits.push(data); return message; }
+            });
+            assert.ok(deferred);
+            assert.equal(timer.activeSession(user.id), undefined);
+            mock.timers.tick(30000);
+            assert.equal(edits.length, 1);
+            release();
+            await answer;
+            assert.match(edits[1].embeds[0].description, /Correct! \+7 XP/);
+            assert.equal(timer.activeSession(user.id).progress.deadline, Date.now() + 25000);
+        });
+
+        it("settles overdue !daily once while a visual edit is stalled", async function () {
+            let release;
+            message.edit = data => new Promise(resolve => {
+                edits.push(data);
+                release = resolve;
+            });
+            const first = await show();
+            mock.timers.tick(1000);
+            mock.timers.setTime(first.deadline);
+            const next = await show();
+            assert.equal(next.answered, 1);
+            assert.equal(next.deadline, first.deadline + 25000);
+            assert.equal(edits.length, 1);
+            message.edit = async data => edits.push(data);
+            release();
+            await flush();
+            assert.match(edits[1].embeds[0].description, /Time's up!/);
+            assert.equal(daily.expireQuestion(server, user.id, first), false);
+            assert.equal(timer.activeSession(user.id).progress.question.id, next.question.id);
+        });
+
+        it("rejects text sent before the next DM and keeps an unseen follow-up untimed", async function () {
+            const { handleTrivia } = require("../src/trivia/handleTrivia");
+            const first = await show();
+            const replies = [];
+            let deliver;
+            const text = {
+                content: "!answer " + ((correctOption(first.question) + 1) % 4 + 1),
+                author: user, createdTimestamp: Date.now(),
+                channel: { send: () => new Promise(resolve => { deliver = resolve; }) },
+                reply: async data => replies.push(data)
+            };
+            const answer = handleTrivia(text);
+            mock.timers.tick(30000);
+            await handleTrivia(text);
+            assert.match(replies[0], /No active quiz/);
+            assert.equal((await startDailyChallenge(server, user.id)).deadline, null);
+            deliver({ ...message, id: "next" });
+            await answer;
+            await handleTrivia(text);
+            assert.match(replies[1], /no longer active/);
+            assert.equal(daily.dailyStatus(server, user.id).answered, 1);
+            assert.equal(timer.activeSession(user.id).progress.deadline, Date.now() + 25000);
+        });
+
+        it("expires despite failed edits and rejects late text and button submissions", async function () {
+            for (const button of [true, false]) {
+                message.edit = async () => { throw new Error("rate limited"); };
+                const { question } = await show();
+                mock.timers.tick(1000);
+                await flush();
+                message.edit = async data => edits.push(data);
+                mock.timers.setTime(Date.now() + 24000);
+                const interaction = button ? { message, deferUpdate: async () => {} } : null;
+                const result = await timer.submitAnswer(server, user, question.id, correctOption(question), interaction);
+                assert.ok(result.expired);
+                assert.equal(getXP(server, user.id), 0);
+                assert.equal(timer.activeSession(user.id), undefined);
+            }
+            assert.equal(daily.dailyStatus(server, user.id).answered, 2);
+        });
     });
 
     async function click(menu, guildId, user, level = "Medium") {
@@ -163,6 +408,12 @@ describe("Daily trivia challenges", function () {
         assert.match(prompts[2], /hard difficulty/);
     });
 
+    function present(server, user, progress) {
+        if (!progress.deadline) {
+            assert.ok(require("../src/trivia/dailyChallenge").markPresented(server, user, progress, "test"));
+        }
+    }
+
     function correctOption(question) {
         return question.options.findIndex(option => option.startsWith("Answer "));
     }
@@ -178,6 +429,7 @@ describe("Daily trivia challenges", function () {
         const round = await startDailyChallenge("legacy", "player");
         assert.equal(round.question.id, ids[1]);
         assert.equal(round.answered, 1);
+        present("legacy", "player", round);
         saveInterest("legacy", "player", "sports", "hard");
         const result = answerDailyQuestion("legacy", "player", round.question.id, questionBank[1].correctOptionIndex);
         assert.equal(result.xpAwarded, 5);
@@ -196,6 +448,7 @@ describe("Daily trivia challenges", function () {
     it("awards 7 XP once for a stored Medium question and rejects a repeated answer", async function () {
         const { saveInterest } = require("../src/trivia/interests");
         const first = await startDailyChallenge("server", "correct-user");
+        present("server", "correct-user", first);
         saveInterest("server", "correct-user", "sports", "easy");
         const option = correctOption(first.question);
 
@@ -217,6 +470,7 @@ describe("Daily trivia challenges", function () {
 
     it("gives no XP for a wrong answer but counts the question", async function () {
         const first = await startDailyChallenge("server", "wrong-user");
+        present("server", "wrong-user", first);
         const wrongOption = (correctOption(first.question) + 1) % 4;
 
         const result = answerDailyQuestion(
@@ -234,6 +488,7 @@ describe("Daily trivia challenges", function () {
 
         for (let i = 0; i < 5; i++) {
             const id = progress.question.id;
+            present("server", "limit-user", progress);
             progress = answerDailyQuestion(
                 "server", "limit-user", id, correctOption(progress.question)
             ).progress;
@@ -275,6 +530,7 @@ describe("Daily trivia challenges", function () {
             bot: false,
             send: async response => {
                 dmMessages.push(response);
+                return { id: 'science', edit: async () => {} };
             }
         };
 
@@ -318,13 +574,14 @@ describe("Daily trivia challenges", function () {
         assert.match(await sendServer("!daily status"), /Formula 1.*1\/5/);
         assert.throws(() => answerDailyQuestion("science-server", player.id, next.progress.question.id, 0), /no longer active/);
         await sendServer("!daily");
-        assert.deepEqual(dmMessages[2].embeds[0], replacement);
+        assert.equal(dmMessages.length, 2);
+        assert.deepEqual(dmMessages[1].embeds[0], replacement);
         await event.execute({
             content: "!answer " + (replacement.description.match(/(\d)\. B\n/)[1]),
             author: player, channel: { send: async m => dmMessages.push(m) },
             reply: async r => replies.push(r)
         }, client);
-        assert.match(dmMessages[3].embeds[0].title, /Formula 1: Question 3\/5/);
+        assert.match(dmMessages[2].embeds[0].title, /Formula 1: Question 3\/5/);
         assert.equal(getXP("science-server", player.id), 7);
     });
 
@@ -345,6 +602,8 @@ describe("Daily trivia challenges", function () {
             send: async response => ({
                 author: client.user,
                 channelId: "dm-12345",
+                id: "smoke",
+                edit: async () => {},
                 embeds: response.embeds
             })
         };
@@ -625,13 +884,15 @@ assert.equal(dmMessages.length, 1);
         assert.equal(calls, 1);
         assert.match(dms[0].footer.text, /AI-generated/);
         assert.match(dms[0].description, /Movie question 0/);
-        assert.deepEqual(dms[0], dms[1]);
+        assert.equal(dms.length, 1);
+        assert.match(dms[0].description, /25s/);
         delete process.env.GEMINI_API_KEY;
         let progress = await startDailyChallenge(server, user, "sports");
         for (let i = 0; i < 5; i++) {
             assert.equal(progress.question.correctOptionIndex, undefined);
             const id = progress.question.id;
             const choice = progress.question.options.indexOf(i === 0 ? "B" : sample[i].answer);
+            present(server, user, progress);
             const result = answerDailyQuestion(server, user, id, choice);
             assert.equal(result.correct, i !== 0);
             assert.equal(result.correctAnswer, sample[i].answer);
