@@ -34,9 +34,9 @@ describe("Daily trivia challenges", function () {
         process.chdir(temporaryFolder);
 
         try {
-            ({ db, getXP } = require(
-                path.join(projectFolder, "src/xp/xpStorage.js")
-            ));
+            const storage = require(path.join(projectFolder, "src/xp/xpStorage.js"));
+            assert.equal(storage.db.name, path.join(temporaryFolder, "data", "xp.sqlite"));
+            ({ db, getXP } = storage);
 
             // Exercise the same migration as a database created before timers.
             db.exec(`CREATE TABLE daily_challenges (

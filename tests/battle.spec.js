@@ -1,27 +1,51 @@
-import { strict as assert } from "node:assert";
-import { randomUUID } from "node:crypto";
-import { beforeEach, afterEach, describe, it } from "mocha";
-import { db } from "../src/xp/xpStorage.js";
-import {
-    BATTLE_CONFIG,
-    BATTLE_STATUS,
-    joinBattle,
-    getBattleById,
-    getBattlePlayers,
-    setBattleReady,
-    startBattle,
-    kickBattlePlayer,
-    submitBattleAnswer,
-    advanceBattleQuestion,
-    getBattleResults
-} from "../src/trivia/battle.js";
+const assert = require("node:assert/strict");
+const { randomUUID } = require("node:crypto");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 
 describe("Multiplayer Battle", function () {
+    let db;
+    let temporaryFolder;
+    let BATTLE_CONFIG, BATTLE_STATUS, joinBattle, getBattleById, getBattlePlayers;
+    let setBattleReady, startBattle, kickBattlePlayer, submitBattleAnswer;
+    let advanceBattleQuestion, getBattleResults;
     let battleId;
     let serverId;
     let channelId;
     let hostId;
     let playerId;
+
+    // These modules initialize or retain the storage connection on import.
+    const storageModules = [
+        "../src/xp/xpStorage.js",
+        "../src/trivia/interests.js",
+        "../src/trivia/aiQuestions.js",
+        "../src/trivia/battle.js"
+    ];
+
+    before(function () {
+        const projectFolder = process.cwd();
+        temporaryFolder = fs.mkdtempSync(path.join(os.tmpdir(), "brain-rush-battle-"));
+        process.chdir(temporaryFolder);
+        try {
+            for (const modulePath of storageModules) delete require.cache[require.resolve(modulePath)];
+            ({ db } = require("../src/xp/xpStorage.js"));
+            ({
+                BATTLE_CONFIG, BATTLE_STATUS, joinBattle, getBattleById, getBattlePlayers,
+                setBattleReady, startBattle, kickBattlePlayer, submitBattleAnswer,
+                advanceBattleQuestion, getBattleResults
+            } = require("../src/trivia/battle.js"));
+        } finally {
+            process.chdir(projectFolder);
+        }
+    });
+
+    after(function () {
+        if (db) db.close();
+        for (const modulePath of storageModules) delete require.cache[require.resolve(modulePath)];
+        if (temporaryFolder) fs.rmSync(temporaryFolder, { recursive: true, force: true });
+    });
 
     const questions = Array.from({ length: 5 }, (_, i) => ({
         question: `Test question ${i + 1}`,
