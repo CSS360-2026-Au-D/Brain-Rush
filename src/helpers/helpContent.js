@@ -7,26 +7,27 @@ export const helpEmbed = {
         {
             name: "🎮 Daily Challenge Commands",
             value:
-                "`!interest <topic>` - Pick Easy, Medium or Hard and get a question by DM.\n" +
-                "`!daily` - Start or continue after a 25-second timeout.\n" +
-                "`!daily <topic>` - Override your interest for a new round.\n" +
+                "`!interest <topic>` - Save a custom topic and Easy, Medium or Hard difficulty.\n" +
+                "`!daily` - Start or resume today's five-question quiz from a server channel.\n" +
+                "`!daily <topic>` - Pick a one-off topic before starting today's round.\n" +
                 "`!daily status` - Check your daily challenge progress.\n" +
-                "`!answer 1`, `!answer 2`, `!answer 3`, or `!answer 4` - Submit your answer in DM."
+                "Click a DM answer button or type `!answer 1` through `!answer 4`. " +
+                "You have up to 25 seconds per question. After a timeout, use `!daily` to continue."
         },
         {
             name: "⚔️ Multiplayer Battle",
             value:
-                "`!battle` - Create a multiplayer trivia battle.\n" +
-                "Join a Battle using the Join button in the lobby.\n" +
-                "Click Ready when you are ready to play.\n" +
-                "The Host can start the game when all players are ready.\n" +
-                "Compete with 2–10 players and earn Battle Points!"
+                "`!battle` - Create a lobby in a server channel. Click **Join**, then **Ready**. " +
+                "The host joins automatically and can kick players before starting. Only the host can start, with all 2–10 players ready.\n" +
+                "Five questions, 15 seconds each. First correct answer earns 10 Battle Points. Final rankings are separate from XP.\n" +
+                "One active lobby or game per channel; one creation per host per server per UTC day. Restart cancels unfinished Battles without refunding creation."
         },
         {
             name: "🏆 Progression Commands",
             value:
                 "`!level @user` - Check a player's XP and level.\n" +
-                "`!leaderboard` - View the server leaderboard.\n" +
+                "`!leaderboard` - View the server XP leaderboard without registration.\n" +
+                "`/leaderboard` - Same XP rankings, if the slash command is registered for the server.\n" +
                 "`!ranks` - Display available rank rewards and required levels."
         },
         {
@@ -68,12 +69,12 @@ export const howToPlayEmbed = {
         {
             name: "2️⃣ Start a Daily Challenge",
             value:
-                "Use `!daily` to start or resume. Repeat `!interest <topic>` to change difficulty without losing XP or your place. Use `!daily Formula 1` to override your choice. The DM footer identifies AI-generated questions."
+                "Use `!daily` in a server to start or resume the five-question round. Use `!daily Formula 1` for a one-off topic before today's round starts. Use `!interest <topic>` to change the topic or difficulty for remaining questions without losing progress or XP."
         },
         {
             name: "3️⃣ Answer the Questions",
             value:
-                "Click a DM button or type `!answer 1` through `!answer 4` within 25 seconds. Watch the shrinking bar or expiration timestamp. Reopening does not reset the timer."
+                "Click a DM button or type `!answer 1` through `!answer 4`; no reply to the prompt is needed. Watch the 25-second countdown bar or expiration timestamp. Reopening does not reset the timer, and midnight UTC cuts off the previous day's answers."
         },
         {
             name: "4️⃣ Check Your Progress",
@@ -93,14 +94,14 @@ export const howToPlayEmbed = {
         {
             name: "7️⃣ Track Your Progress",
             value:
-                "Use `!level @user` to check a player's progress and `!leaderboard` to compare XP and levels with other server members."
+                "Use `!level @user` to check a player's progress and `!leaderboard` or the registered `/leaderboard` to compare server XP and levels."
         },
         {
             name: "8️⃣ Play Multiplayer Battle",
             value:
-                "Use `!battle` to create a Battle lobby. Other members can click Join to participate. All players, including the Host, must click Ready before the Host can start the game. The Host can kick players before the game starts.\n\n" +
+                "Use `!battle` in a server channel. Other members click **Join**. All 2–10 players, including the host, click **Ready** before the host can start. The host can kick players before starting; they cannot rejoin that Battle.\n\n" +
                 "Each Battle has five questions with four answer choices and a 15-second time limit per question. The first player to answer correctly earns 10 Battle Points. At the end, a leaderboard shows the final scores.\n\n" +
-                "Battle Points are separate from your regular XP and levels."
+                "Battle Points are separate from XP and levels. Each channel allows one open lobby or live Battle. Each host can create one per server per UTC day; joining does not use that allowance. A restart cancels unfinished Battles without refunding creation."
         }
     ],
     footer: {

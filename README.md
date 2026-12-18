@@ -4,44 +4,55 @@
 
 BrainRush is a Discord leveling bot that rewards community engagement, daily question answering, and participation with XP, levels, and server-based rewards.
 
-## Version 2.1 daily challenges
+## Setup
 
-Type `!interest Japanese street food` and click **Easy**, **Medium** or **Hard** to get your first question by DM. See [release notes](RELEASE-2.1.md).
+For local development, use Node 22 and run `npm ci`. The existing Docker
+and Codespaces configurations still select Node 18; this release documentation
+does not change those runtimes.
 
-### Gemini setup
+1. Create a bot in the Discord Developer Portal and install it in your server.
+   Enable **Message Content** for text commands and **Server Members** for
+   member events such as welcome messages. Give the bot access to read and
+   send messages and embed links in its game channels.
+2. Copy `.env-sample` to `.env` if needed. Set the bot's `TOKEN` and add
+   `GEMINI_API_KEY` from the [Gemini API keys page](https://aistudio.google.com/api-keys)
+   for new daily and Battle questions. Optionally set `CHANNEL_NAME` to the
+   name of a text channel for welcome messages.
+3. Run `npm start`. In Discord, try `!help` or `!howtoplay`. If the bot
+   cannot DM you a daily question, enable DMs from server members and retry
+   `!daily` in the server.
 
-Use Node 22 and run `npm ci`. For local play, copy `.env-sample` to `.env`
-if needed, set the Discord `TOKEN` and add `GEMINI_API_KEY` from the
-[API keys page](https://aistudio.google.com/api-keys). Restart with `npm start`.
 In production, inject these values as runtime secrets. Never paste keys
 into Discord, screenshots, source files or container build arguments.
+
+### Question generation
 
 The default `GEMINI_MODEL` is `gemini-3.1-flash-lite`. The bot sends the selected
 topic and fixed instructions to the Google Gemini API. No player IDs,
 server names, answers or chat history are sent. Use a free-tier project for free usage within quota. Paid projects may incur charges.
-Each new round and mid-round topic change uses a Gemini request. A busy server can reach its quota.
+New daily rounds, changes to the remaining daily questions, and new Battle lobbies use Gemini. A busy server can reach its quota.
 Resuming a saved round uses no request. If generation fails, the bot invites
 the player to retry without counting an attempt or substituting a prepared quiz.
 Topics can be up to 80 characters. Avoid private information, links and mentions.
 
-### Commands
+## Daily trivia
 
-- `!help` displays available commands and help information.
-- `!howtoplay` explains how to play Brain-Rush and how to earn XP through trivia challenges.
-- `!interest ancient Egyptian mythology` opens a difficulty menu for five minutes. Only you can click it. Your selection saves the topic and difficulty for this server.
-- `!daily` starts today's five-question challenge in your saved topic. New players default to sports at Medium.
-- `!daily Formula 1` chooses a topic for a new challenge without changing your preference.
+See the [v2.1 release notes](RELEASE-2.1.md) for the release summary.
+
+- `!interest <topic>` opens a five-minute difficulty menu only you can use. Your Easy, Medium, or Hard choice saves the topic and difficulty for this server.
+- `!daily` starts or resumes your five-question challenge. New players default to sports at Medium.
+- `!daily <topic>` (for example, `!daily Formula 1`) offers a difficulty choice for a one-off custom round without changing your preference. If today's round already exists, it resumes that round instead.
 - `!daily status` shows the active topic and number completed, including timeouts.
-- Use `!interest <topic>` mid-quiz to change topic or difficulty for the remaining questions. Answered questions and XP stay intact. After five answers, the change applies tomorrow.
+- Use `!interest <topic>` mid-quiz to change the topic or difficulty of the remaining questions without losing progress or XP. After all five questions are complete, a new preference applies to the next daily round.
 - Click an answer button in your DM or type `!answer 1` through `!answer 4` for the most recently opened quiz. No message reply is required.
 
-Each question gives you **25 seconds** from delivery. Each segment of the shrinking
+Each question gives you up to **25 seconds** from delivery. Each segment of the shrinking
 bar represents one second. If Discord delays an update, check the relative
 expiration time. Reopening the quiz or restarting the bot does not reset the clock.
 At **Time's up!**, the buttons are disabled, the question counts toward your five,
 and you earn no XP. Use `!daily` in the same server to continue. The next clock
-starts only when the next question appears.
-- `!level @user` — view a user's XP and level.
+starts only when the next question appears. **Midnight UTC cuts off answers
+to the previous day's quiz**, even if its displayed timer has time remaining.
 
 Correct answers earn 5 XP on Easy, 7 on Medium, and 10 on Hard. Incorrect
 answers earn no XP and do not remove existing XP. Both count toward the
@@ -53,14 +64,33 @@ Deployment must retain the data folder across restarts and updates.
 
 The old question bank remains available for rounds started before the upgrade.
 Generated questions can repeat across days and may contain factual errors.
-Previously answered question IDs cannot award XP again.
+Submitting an answer to the same question again cannot award extra XP.
+
+## Multiplayer Battle
+
+Type `!battle` with no arguments in a server channel to create a General
+Knowledge lobby. The creator is added as host. Other players click **Join**,
+then everyone, including the host, clicks **Ready**. Only the host can
+**Start** when all **2–10 players** are ready. Before starting, the host can
+remove players from the lobby; removed players cannot rejoin that Battle.
+
+Each Battle has **five questions**, with one answer per player and up to
+**15 seconds** per question. The first correct answer earns **10 Battle
+Points** and advances the game. If nobody gets it right before time runs
+out, the game advances without awarding points. Final rankings appear after
+question five. Battle Points are separate from XP, levels, and rank rewards.
+
+Each channel can have only one open lobby or active Battle. Each person can
+create one Battle per server per UTC day; joining does not use that allowance.
+A restart cancels open lobbies and unfinished Battles rather than resuming
+them, and does not restore the host's daily creation allowance.
 
 ## XP and Leveling
 
 Brain-Rush allows Discord server members to earn XP and level up.
 
 - `!level @user` — View a user's total XP and current level.
-- `!testxp @user amount` — Award XP to a user for testing purposes (administrators only).
+- `!testxp @user <amount>` — Award a positive whole number of XP for testing (administrators only).
 
 Users begin at Level 1 with 0 XP and gain one level for every 100 XP earned.
 
@@ -98,28 +128,12 @@ Removing a rank configuration does not automatically revoke previously assigned 
 
 Brain-Rush includes a leaderboard that ranks server members based on their total XP.
 
-### Command
+- `!leaderboard` is a text command. No slash-command registration is needed.
+- `/leaderboard` is the slash command. To enable it, set `CLIENT_ID`
+  (Discord application ID) and `GUILD_ID` (server ID) alongside the bot's
+  `TOKEN`, then run `npm run register`. Use it in the configured server.
 
-`!leaderboard` — Display the top 10 users in the server, ranked by XP.
-
-The leaderboard displays each user's name, current level, and total XP.
-
-Slash Command Setup
-The leaderboard uses a Discord slash command, which must be registered before use.
-
-Add the following variables to your .env file:
-
-TOKEN — Discord bot token.
-CLIENT_ID — Discord application ID.
-GUILD_ID — Discord server ID.
-
-Register the command by running:
-
-npm run register
-
-Once registered, use /leaderboard in the configured Discord server.
-
-The leaderboard uses the same XP database as the leveling and trivia systems.
+Both show the top 10 by server XP, with names, levels, and total XP. Neither shows Battle Points.
 
 ## Testing
 
@@ -129,11 +143,22 @@ Run automated tests:
 npm test
 ```
 
-Build and start the bot:
+Build without starting the bot:
 
 ```bash
-npm start
+npm run build
 ```
 
-Use a `.env` file containing the bot's `TOKEN`. Never commit that file.
+## SBOM maintenance
+
+The checked-in [CycloneDX SBOM](sbom.cdx.json) includes runtime and development
+dependencies. When the lockfile changes, regenerate it from the repository root
+with npm's built-in SBOM command (example for Bash):
+
+```bash
+npm sbom --package-lock-only --sbom-format=cyclonedx > sbom.cdx.json
+```
+
+Verify the root version and dependency inventory against the final lockfile.
+This is a lockfile inventory, not a scan of the deployed container.
 

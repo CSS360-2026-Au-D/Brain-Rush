@@ -27,10 +27,10 @@ const getWelcomeMessage = (userId) => {
             `👋 Welcome ${userMention(userId)} to Brain-Rush!\n\n` +
             `🧠 Ready to test your knowledge and earn XP?\n\n` +
             `**Getting Started:**\n` +
-            `1. Type \`!daily sports\` and click Easy, Medium or Hard.\n` +
-            `2. Reply to each question with \`!answer 1\`, \`!answer 2\`, \`!answer 3\`, or \`!answer 4\`.\n` +
-            `3. Earn XP by answering questions correctly!\n` +
-            `4. Use \`!level @user\` to check your progress.\n\n` +
+            `1. Use \`!daily\` in the server for five daily questions, or \`!interest <topic>\` to choose a topic and difficulty.\n` +
+            `2. In DMs, click an answer button or type \`!answer 1\` through \`!answer 4\` before the 25-second clock runs out. Use \`!daily\` in the server to continue after a timeout.\n` +
+            `3. Correct answers earn XP. Use \`!level @user\` to check your progress.\n` +
+            `4. Want to play with others? Use \`!battle\` in a server channel or click **Join** in an open lobby, then click **Ready**.\n\n` +
             `📖 Type \`!help\` to see all commands.\n` +
             `🎮 Type \`!howtoplay\` for detailed game instructions.\n\n` +
             `Have fun playing! 🚀`,
