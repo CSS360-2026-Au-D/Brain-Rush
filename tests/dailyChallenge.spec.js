@@ -299,5 +299,134 @@ describe("Daily sports challenges", function () {
         assert.ok(leaderboardReply.includes("1. **Smoke Player**"));
         assert.ok(leaderboardReply.includes("(10 XP)"));
     });
+    it("allows a player to answer a daily challenge using buttons", async function () {
+        const messageEvent =
+            require("../src/events/messageCreate.js").default;
+
+        const interactionEvent =
+            require("../src/events/interactionCreate.js").default;
+
+        const player = {
+            id: "button-player",
+            bot: false,
+            send: async response => {
+                dmMessages.push(response);
+            }
+        };
+
+        const dmMessages = [];
+        const publicReplies = [];
+
+        const serverId = "button-server";
+
+        const guild = {
+            id: serverId,
+            roles: {
+                cache: {
+                    get: () => undefined
+                }
+            },
+            members: {
+                fetch: async () => member
+            }
+        };
+
+        const member = {
+            guild,
+            roles: {
+                cache: {
+                    has: () => false
+                },
+                add: async () => {},
+                remove: async () => {}
+            }
+        };
+
+        const client = {
+            user: { id: "99999" },
+            guilds: {
+                fetch: async () => guild
+            }
+        };
+
+        // Start today's challenge.
+        await messageEvent.execute({
+            content: "!daily sports",
+            author: player,
+            guild: { id: serverId },
+            reply: async response => {
+                publicReplies.push(response);
+            }
+        }, client);
+
+        assert.equal(dmMessages.length, 1);
+
+        // Verify that four answer buttons were created.
+        const firstPrompt = dmMessages[0];
+        const buttons = firstPrompt.components[0].components;
+
+        assert.equal(buttons.length, 4);
+
+        const progress = startDailyChallenge(serverId, player.id);
+        const correctIndex = correctOption(progress.question.id);
+
+        const correctButton = buttons.find(button =>
+            button.toJSON().custom_id.endsWith(`:${correctIndex}`)
+        );
+
+        assert.ok(correctButton);
+
+        // Simulate clicking the correct answer.
+        let updatedPayload;
+        const interactionReplies = [];
+
+        const interaction = {
+            isButton: () => true,
+            customId: correctButton.toJSON().custom_id,
+            guildId: null,
+            user: player,
+
+            update: async payload => {
+                updatedPayload = payload;
+            },
+
+            reply: async response => {
+                interactionReplies.push(response);
+            }
+        };
+
+        await interactionEvent.execute(interaction, client);
+
+        // Verify feedback and the next question.
+        assert.match(
+            updatedPayload.embeds[0].description,
+            /Correct! \+10 XP/
+        );
+
+        assert.equal(
+            updatedPayload.embeds[0].title,
+            "🏆 Sports: Question 2/5"
+        );
+
+        assert.equal(updatedPayload.components[0].components.length, 4);
+        assert.equal(getXP(serverId, player.id), 10);
+
+        // Try clicking the old button again.
+        await interactionEvent.execute(interaction, client);
+
+        assert.equal(getXP(serverId, player.id), 10);
+        assert.equal(interactionReplies.length, 1);
+
+        // Verify that another player cannot use this player's button.
+        const otherPlayerInteraction = {
+            ...interaction,
+            user: { id: "another-player" }
+        };
+
+        await interactionEvent.execute(otherPlayerInteraction, client);
+
+        assert.equal(getXP(serverId, player.id), 10);
+        assert.equal(interactionReplies.length, 2);
+    });
 });
 

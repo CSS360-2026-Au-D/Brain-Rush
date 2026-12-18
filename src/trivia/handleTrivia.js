@@ -9,40 +9,21 @@ import { saveInterest, topics } from "./interests.js";
 import { updateMemberRank } from "../xp/rankManager";
 import { calculateLevel } from "../xp/xpManager";
 import { getXP } from "../xp/xpStorage";
+import {
+    buildQuestionEmbed,
+    buildQuestionComponents
+} from "./quizPresentation.js";
 
 // Store each user's active DM quiz session.
 const activeSessions = new Map();
 
-function buildQuestionEmbed(progress, feedback = "") {
-    if (progress.complete) {
-        return {
-            title: "🏆 Daily Challenge Complete!",
-            description:
-                `${feedback ? `${feedback}\n\n` : ""}` +
-                `You finished today's ${progress.total} questions!\n\n` +
-                "Come back after midnight UTC for your next challenge.",
-            color: 0x57F287
-        };
+// Keep button answers and text answers synchronized.
+export function updateActiveSession(userId, session) {
+    if (session) {
+        activeSessions.set(userId, session);
+    } else {
+        activeSessions.delete(userId);
     }
-
-    const question = progress.question;
-    const title =
-        question.topic.charAt(0).toUpperCase() +
-        question.topic.slice(1);
-
-    const choices = question.options
-        .map((option, index) => `${index + 1}. ${option}`)
-        .join("\n");
-
-    return {
-        title: `🏆 ${title}: Question ${progress.answered + 1}/${progress.total}`,
-        description:
-            `${feedback ? `${feedback}\n\n` : ""}` +
-            `${question.question}\n\n${choices}\n\n` +
-            "**Simply type** `!answer 1`, `!answer 2`, " +
-            "`!answer 3`, or `!answer 4` in this DM.",
-        color: 0x5865F2
-    };
 }
 
 export async function handleTrivia(message, client) {
@@ -134,7 +115,8 @@ export async function handleTrivia(message, client) {
             // Send the question directly to the user's DM.
             try {
                 await message.author.send({
-                    embeds: [buildQuestionEmbed(progress)]
+                    embeds: [buildQuestionEmbed(progress)],
+                    components: buildQuestionComponents(progress, serverId, userId)
                 });
             } catch (error) {
                 if (error.code === 50007) {
@@ -214,7 +196,12 @@ export async function handleTrivia(message, client) {
         await message.channel.send({
             embeds: [
                 buildQuestionEmbed(result.progress, feedback)
-            ]
+            ],
+            components: buildQuestionComponents(
+                result.progress,
+                session.serverId,
+                message.author.id
+            )
         });
 
         // Update or end the active session.
